@@ -2,7 +2,7 @@
 
 <div align="center">
 
-![Version](https://img.shields.io/badge/version-2.1.0-blue.svg)
+![Version](https://img.shields.io/badge/version-3.0.0-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)
 
@@ -19,6 +19,10 @@
 Tạo QR code cho nhiều mục đích khác nhau:
 
 - **URL** - Liên kết website
+- **VietQR** - Chuyển khoản ngân hàng (NAPAS 247, có số tiền + nội dung)
+- **Danh thiếp (vCard)** - Lưu danh bạ một chạm
+- **Zalo** - Mở chat Zalo theo số điện thoại
+- **Vị trí** - Tọa độ hoặc địa chỉ Google Maps
 - **Plain Text** - Văn bản thuần
 - **Email** - Địa chỉ email
 - **Phone** - Số điện thoại
@@ -37,7 +41,11 @@ Tạo QR code cho nhiều mục đích khác nhau:
 
 ### 🎨 Tùy chỉnh nâng cao
 
-- **📏 Kích thước QR** - Tùy chỉnh size từ 100px đến 1000px (khuyến nghị: 200-500px cho web, 300-800px cho in ấn)
+- **🔷 Hình dạng** - 6 kiểu chấm, 4 kiểu khung mắt, 5 kiểu tâm mắt
+- **✨ Template** - 8 mẫu style áp dụng một click
+- **🏷️ Khung & chú thích** - "QUÉT MÃ" phía trên/dưới, tự chọn màu
+- **📏 Độ phân giải** - Xuất PNG 512–4096px, SVG vector, PDF A4; hỗ trợ nền trong suốt
+- **🔗 Cảnh báo link rút gọn** - Nhắc dùng link gốc để QR in ra không bị hỏng
 - **📷 Logo tùy chỉnh** - Upload ảnh logo để đặt ở giữa QR code (khuyến nghị: ảnh vuông 1:1, tối thiểu 200x200px)
 - **✏️ Text tùy chỉnh** - Thêm text với màu sắc tùy chọn
 - **🌈 Màu sắc** - Tùy chỉnh màu QR và màu nền với kiểm tra độ tương phản

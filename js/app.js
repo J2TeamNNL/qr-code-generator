@@ -4,416 +4,607 @@ import { ThemeManager, LanguageManager } from './utils.js';
 import { QRGenerator } from './qr-generator.js';
 import { ActivityLogger, createErrorReportButton } from './logger.js';
 import { logoGallery, svgToDataUrl } from './logo-gallery.js';
+import { BODY_SHAPES, EYE_FRAME_SHAPES, EYE_BALL_SHAPES, shapeIconSvg } from './qr-shapes.js';
+import { VIETQR_BANKS, buildVietQR, buildVCard, detectShortLink } from './qr-payloads.js';
+import { qrPresets } from './qr-presets.js';
 
-// Make translations available globally
 window.translations = translations;
+const t = (key) => LanguageManager.translate(key);
 
-// Data types configuration (controls which types are shown in UI)
+// Data types shown in the picker, in display order.
 const dataTypes = {
-    url: { icon: 'fas fa-link text-indigo-600', iconFallback: '🔗', label: 'URL', enabled: true },
-    text: { icon: 'fas fa-font text-gray-700', iconFallback: '📝', label: 'Text', enabled: true },
-    email: { icon: 'fas fa-envelope text-red-500', iconFallback: '📧', label: 'Email', enabled: true },
-    phone: { icon: 'fas fa-phone text-green-600', iconFallback: '📞', label: 'Phone', enabled: true },
-    sms: { icon: 'fas fa-sms text-blue-500', iconFallback: '💬', label: 'SMS', enabled: true },
-    wifi: { icon: 'fas fa-wifi text-cyan-600', iconFallback: '📶', label: 'WiFi', enabled: true },
-    whatsapp: { icon: 'fab fa-whatsapp text-green-500', iconFallback: '💚', label: 'WhatsApp', enabled: true },
-    youtube: { icon: 'fab fa-youtube text-red-600', iconFallback: '▶️', label: 'YouTube', enabled: true },
-    instagram: { icon: 'fab fa-instagram text-pink-600', iconFallback: '📷', label: 'Instagram', enabled: true },
-    linkedin: { icon: 'fab fa-linkedin text-blue-700', iconFallback: '💼', label: 'LinkedIn', enabled: true },
-    facebook: { icon: 'fab fa-facebook text-blue-600', iconFallback: '👥', label: 'Facebook', enabled: true },
-    x: { icon: 'fab fa-x-twitter text-gray-800', iconFallback: '✖️', label: 'X (Twitter)', enabled: true },
-    discord: { icon: 'fab fa-discord text-indigo-600', iconFallback: '🎮', label: 'Discord', enabled: true },
-    telegram: { icon: 'fab fa-telegram text-blue-500', iconFallback: '✈️', label: 'Telegram', enabled: true },
-    tiktok: { icon: 'fab fa-tiktok text-gray-800', iconFallback: '🎵', label: 'TikTok', enabled: true },
-    spotify: { icon: 'fab fa-spotify text-green-600', iconFallback: '🎧', label: 'Spotify', enabled: true },
-    // Disabled types (set enabled: false to hide)
-    snapchat: { icon: 'fab fa-snapchat text-yellow-400', iconFallback: '👻', label: 'Snapchat', enabled: false },
-    file: { icon: 'fas fa-file text-purple-600', iconFallback: '📄', label: 'File', enabled: false },
-    address: { icon: 'fas fa-map-marker-alt text-red-600', iconFallback: '📍', label: 'Address', enabled: false },
+    url: { icon: 'fas fa-link text-indigo-600', iconFallback: '🔗', labelKey: 'type_url' },
+    text: { icon: 'fas fa-font text-gray-700', iconFallback: '📝', labelKey: 'type_text' },
+    vietqr: { icon: 'fas fa-building-columns text-red-600', iconFallback: '🏦', labelKey: 'type_vietqr' },
+    wifi: { icon: 'fas fa-wifi text-cyan-600', iconFallback: '📶', labelKey: 'type_wifi' },
+    vcard: { icon: 'fas fa-address-card text-amber-600', iconFallback: '📇', labelKey: 'type_vcard' },
+    email: { icon: 'fas fa-envelope text-red-500', iconFallback: '📧', labelKey: 'type_email' },
+    phone: { icon: 'fas fa-phone text-green-600', iconFallback: '📞', labelKey: 'type_phone' },
+    sms: { icon: 'fas fa-comment-sms text-blue-500', iconFallback: '💬', labelKey: 'type_sms' },
+    zalo: { icon: 'fas fa-comment-dots text-sky-600', iconFallback: '💙', labelKey: 'type_zalo' },
+    location: { icon: 'fas fa-location-dot text-rose-600', iconFallback: '📍', labelKey: 'type_location' },
+    whatsapp: { icon: 'fab fa-whatsapp text-green-500', iconFallback: '💚', label: 'WhatsApp' },
+    facebook: { icon: 'fab fa-facebook text-blue-600', iconFallback: '👥', label: 'Facebook' },
+    youtube: { icon: 'fab fa-youtube text-red-600', iconFallback: '▶️', label: 'YouTube' },
+    instagram: { icon: 'fab fa-instagram text-pink-600', iconFallback: '📷', label: 'Instagram' },
+    tiktok: { icon: 'fab fa-tiktok text-gray-800', iconFallback: '🎵', label: 'TikTok' },
+    x: { icon: 'fab fa-x-twitter text-gray-800', iconFallback: '✖️', label: 'X' },
+    linkedin: { icon: 'fab fa-linkedin text-blue-700', iconFallback: '💼', label: 'LinkedIn' },
+    telegram: { icon: 'fab fa-telegram text-blue-500', iconFallback: '✈️', label: 'Telegram' },
+    discord: { icon: 'fab fa-discord text-indigo-600', iconFallback: '🎮', label: 'Discord' },
+    spotify: { icon: 'fab fa-spotify text-green-600', iconFallback: '🎧', label: 'Spotify' },
 };
 
-// Validation & Pre-processing functions
-const validators = {
-    url: (value) => {
-        const urlPattern = /^(https?:\/\/)?([\w-]+(\.\w+)+)([\w.,@?^=%&:/~+#-]*)?$/;
-        if (!urlPattern.test(value)) {
-            return { valid: false, messageKey: 'error_url_invalid' };
-        }
-        // Auto-add https:// if missing
-        if (!value.startsWith('http://') && !value.startsWith('https://')) {
-            return { valid: true, processed: 'https://' + value };
-        }
-        return { valid: true, processed: value };
-    },
-    
-    email: (value) => {
-        const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-        if (!emailPattern.test(value)) {
-            return { valid: false, messageKey: 'error_email_invalid' };
-        }
-        return { valid: true, processed: value.toLowerCase() };
-    },
-    
-    phone: (value) => {
-        const phonePattern = /^[\d\s+()-]+$/;
-        if (!phonePattern.test(value)) {
-            return { valid: false, messageKey: 'error_phone_invalid' };
-        }
-        // Remove spaces for consistency
-        return { valid: true, processed: value.replace(/\s/g, '') };
-    },
-    
-    tiktok: (value) => {
-        // Extract username from TikTok URL or profile link
-        const patterns = [
-            /tiktok\.com\/@([a-zA-Z0-9_.]+)/,  // @username
-            /^@?([a-zA-Z0-9_.]+)$/,             // Direct username
-        ];
-        
-        for (const pattern of patterns) {
-            const match = value.match(pattern);
-            if (match) {
-                const username = match[1].replace(/^@/, '');
-                return { valid: true, processed: `https://www.tiktok.com/@${username}` };
-            }
-        }
-        
-        return { valid: false, messageKey: 'error_tiktok_invalid' };
-    },
-    
-    instagram: (value) => {
-        const patterns = [
-            /instagram\.com\/([a-zA-Z0-9_.]+)/,
-            /^@?([a-zA-Z0-9_.]+)$/,
-        ];
-        
-        for (const pattern of patterns) {
-            const match = value.match(pattern);
-            if (match) {
-                const username = match[1].replace(/^@/, '');
-                return { valid: true, processed: `https://www.instagram.com/${username}` };
-            }
-        }
-        
-        return { valid: false, messageKey: 'error_instagram_invalid' };
-    },
-    
-    youtube: (value) => {
-        // Extract channel/video ID from YouTube URL
-        if (value.includes('youtube.com') || value.includes('youtu.be')) {
-            return { valid: true, processed: value };
-        }
-        // Assume it's a channel name
-        return { valid: true, processed: `https://www.youtube.com/@${value}` };
-    },
-    
-    whatsapp: (value) => {
-        const cleaned = value.replace(/[\s()-]/g, '');
-        const phonePattern = /^\+?\d{10,15}$/;
-        if (!phonePattern.test(cleaned)) {
-            return { valid: false, messageKey: 'error_whatsapp_invalid' };
-        }
-        return { valid: true, processed: cleaned };
-    },
-    
-    telegram: (value) => {
-        const patterns = [
-            /t\.me\/([a-zA-Z0-9_]+)/,
-            /^@?([a-zA-Z0-9_]+)$/,
-        ];
-        
-        for (const pattern of patterns) {
-            const match = value.match(pattern);
-            if (match) {
-                const username = match[1].replace(/^@/, '');
-                return { valid: true, processed: `https://t.me/${username}` };
-            }
-        }
-        
-        return { valid: false, messageKey: 'error_telegram_invalid' };
-    },
-    
-    spotify: (value) => {
-        if (value.includes('spotify.com')) {
-            return { valid: true, processed: value };
-        }
-        return { valid: false, messageKey: 'error_spotify_invalid' };
-    },
-};
+const urlField = { name: 'url', labelKey: 'field_url', type: 'url', placeholderKey: 'placeholder_url', hasCampaign: true };
+const usernameField = { name: 'username', labelKey: 'field_username', type: 'text', placeholderKey: 'placeholder_username' };
+const phoneField = { name: 'phone', labelKey: 'field_phone', type: 'tel', placeholderKey: 'placeholder_phone' };
+const messageField = { name: 'message', labelKey: 'field_message', type: 'text', placeholderKey: 'placeholder_message', optional: true };
 
-// Data fields configuration
 const fields = {
-    url: [
-        {
-            name: 'url',
-            labelKey: 'field_url',
-            type: 'url',
-            placeholderKey: 'placeholder_url',
-            hasCampaign: true,
-        },
-    ],
-    text: [
-        {
-            name: 'text',
-            labelKey: 'field_text',
-            type: 'text',
-            placeholderKey: 'placeholder_text',
-        },
-    ],
-    email: [
-        {
-            name: 'email',
-            labelKey: 'field_email',
-            type: 'email',
-            placeholderKey: 'placeholder_email',
-        },
-    ],
-    phone: [
-        {
-            name: 'phone',
-            labelKey: 'field_phone',
-            type: 'tel',
-            placeholderKey: 'placeholder_phone',
-        },
-    ],
-    sms: [
-        {
-            name: 'phone',
-            labelKey: 'field_phone',
-            type: 'tel',
-            placeholderKey: 'placeholder_phone',
-        },
-        {
-            name: 'message',
-            labelKey: 'field_message',
-            type: 'text',
-            placeholderKey: 'placeholder_message',
-        },
+    url: [urlField],
+    text: [{ name: 'text', labelKey: 'field_text', type: 'textarea', placeholderKey: 'placeholder_text' }],
+    vietqr: [
+        { name: 'bank', labelKey: 'field_bank', type: 'select', options: VIETQR_BANKS.map((b) => ({ value: b.bin, label: `${b.name} (${b.code})` })) },
+        { name: 'account', labelKey: 'field_account', type: 'text', inputMode: 'numeric', placeholderKey: 'placeholder_account' },
+        { name: 'amount', labelKey: 'field_amount', type: 'text', inputMode: 'numeric', placeholderKey: 'placeholder_amount', optional: true },
+        { name: 'message', labelKey: 'field_transfer_note', type: 'text', placeholderKey: 'placeholder_transfer_note', optional: true, maxLength: 50 },
     ],
     wifi: [
-        {
-            name: 'ssid',
-            labelKey: 'field_ssid',
-            type: 'text',
-            placeholderKey: 'placeholder_ssid',
-        },
-        {
-            name: 'password',
-            labelKey: 'field_password',
-            type: 'text',
-            placeholderKey: 'placeholder_password',
-        },
-        {
-            name: 'security',
-            labelKey: 'field_security',
-            type: 'select',
-            options: ['WPA', 'WEP', 'nopass'],
-        },
+        { name: 'ssid', labelKey: 'field_ssid', type: 'text', placeholderKey: 'placeholder_ssid' },
+        { name: 'password', labelKey: 'field_password', type: 'text', placeholderKey: 'placeholder_password', optional: true },
+        { name: 'security', labelKey: 'field_security', type: 'select', options: ['WPA', 'WEP', 'nopass'].map((v) => ({ value: v, labelKey: v })) },
     ],
-    whatsapp: [
-        {
-            name: 'phone',
-            labelKey: 'field_phone',
-            type: 'tel',
-            placeholderKey: 'placeholder_phone',
-        },
-        {
-            name: 'message',
-            labelKey: 'field_message',
-            type: 'text',
-            placeholderKey: 'placeholder_message',
-        },
+    vcard: [
+        { name: 'fullName', labelKey: 'field_full_name', type: 'text', placeholderKey: 'placeholder_full_name' },
+        { ...phoneField, optional: true },
+        { name: 'email', labelKey: 'field_email', type: 'email', placeholderKey: 'placeholder_email', optional: true },
+        { name: 'org', labelKey: 'field_org', type: 'text', placeholderKey: 'placeholder_org', optional: true },
+        { name: 'title', labelKey: 'field_job_title', type: 'text', placeholderKey: 'placeholder_job_title', optional: true },
+        { name: 'website', labelKey: 'field_website', type: 'url', placeholderKey: 'placeholder_url', optional: true },
+        { name: 'address', labelKey: 'field_address', type: 'text', placeholderKey: 'placeholder_address', optional: true },
     ],
-    youtube: [
-        {
-            name: 'url',
-            labelKey: 'field_url',
-            type: 'url',
-            placeholderKey: 'placeholder_url',
-            hasCampaign: true,
-        },
-    ],
-    instagram: [
-        {
-            name: 'username',
-            labelKey: 'field_username',
-            type: 'text',
-            placeholderKey: 'placeholder_username',
-        },
-    ],
-    linkedin: [
-        {
-            name: 'url',
-            labelKey: 'field_url',
-            type: 'url',
-            placeholderKey: 'placeholder_url',
-            hasCampaign: true,
-        },
-    ],
-    facebook: [
-        {
-            name: 'url',
-            labelKey: 'field_url',
-            type: 'url',
-            placeholderKey: 'placeholder_url',
-            hasCampaign: true,
-        },
-    ],
-    // snapchat: [
-    //     {
-    //         name: 'username',
-    //         labelKey: 'field_username',
-    //         type: 'text',
-    //         placeholderKey: 'placeholder_username',
-    //     },
-    // ],
-    telegram: [
-        {
-            name: 'username',
-            labelKey: 'field_username',
-            type: 'text',
-            placeholderKey: 'placeholder_username',
-        },
-    ],
-    tiktok: [
-        {
-            name: 'username',
-            labelKey: 'field_username',
-            type: 'text',
-            placeholderKey: 'placeholder_username',
-        },
-    ],
-    discord: [
-        {
-            name: 'invite',
-            labelKey: 'field_invite',
-            type: 'text',
-            placeholderKey: 'placeholder_invite',
-        },
-    ],
-    spotify: [
-        {
-            name: 'url',
-            labelKey: 'field_url',
-            type: 'url',
-            placeholderKey: 'placeholder_url',
-            hasCampaign: true,
-        },
-    ],
-    x: [
-        {
-            name: 'username',
-            labelKey: 'field_username',
-            type: 'text',
-            placeholderKey: 'placeholder_username',
-        },
-    ],
-    // file: [
-    //     {
-    //         name: 'file',
-    //         labelKey: 'field_file',
-    //         type: 'file',
-    //     },
-    // ],
-    // address: [
-    //     {
-    //         name: 'address',
-    //         labelKey: 'field_address',
-    //         type: 'text',
-    //         placeholderKey: 'placeholder_address',
-    //     },
-    // ],
+    email: [{ name: 'email', labelKey: 'field_email', type: 'email', placeholderKey: 'placeholder_email' }],
+    phone: [phoneField],
+    sms: [phoneField, messageField],
+    zalo: [{ ...phoneField, placeholderKey: 'placeholder_zalo' }],
+    location: [{ name: 'query', labelKey: 'field_location', type: 'text', placeholderKey: 'placeholder_location' }],
+    whatsapp: [phoneField, messageField],
+    facebook: [urlField],
+    youtube: [urlField],
+    instagram: [usernameField],
+    tiktok: [usernameField],
+    x: [usernameField],
+    linkedin: [urlField],
+    telegram: [usernameField],
+    discord: [{ name: 'invite', labelKey: 'field_invite', type: 'text', placeholderKey: 'placeholder_invite' }],
+    spotify: [urlField],
 };
 
-let selectedDataType = 'url';
-
-// Auto-generate QR with debounce
-let generateTimeout;
-const autoGenerateQR = () => {
-    clearTimeout(generateTimeout);
-    generateTimeout = setTimeout(() => {
-        window.generateQR();
-    }, 500); // Debounce 500ms
-};
-
-// Initialize app
-function init() {
-    // Initialize logger first
-    ActivityLogger.init();
-    ActivityLogger.log('App initialized');
-    
-    ThemeManager.init();
-    LanguageManager.init();
-    
-    // Render data types from config
-    renderDataTypes();
-    renderLogoGallery();
-    
-    setupEventListeners();
-    updateFields();
-    syncCustomizePanels();
-    
-    // Create error report button
-    createErrorReportButton();
-    
-    ActivityLogger.log('UI rendered', { dataTypesCount: Object.keys(dataTypes).length });
+class FieldError extends Error {
+    constructor(field, messageKey) {
+        super(messageKey);
+        this.field = field;
+        this.messageKey = messageKey;
+    }
 }
 
-// Expose functions to global scope for onclick handlers
+const required = (data, field) => {
+    if (!data[field]) throw new FieldError(field, 'error_required');
+    return data[field];
+};
+
+const normalizeUrl = (field, value) => {
+    const urlPattern = /^(https?:\/\/)?([\w-]+(\.[\w-]+)+)(:\d+)?([^\s]*)?$/i;
+    if (!urlPattern.test(value)) throw new FieldError(field, 'error_url_invalid');
+    return /^https?:\/\//i.test(value) ? value : `https://${value}`;
+};
+
+const extractHandle = (value, hostPattern, errorKey) => {
+    const fromUrl = value.match(hostPattern);
+    const handle = (fromUrl ? fromUrl[1] : value).replace(/^@/, '');
+    if (!/^[a-zA-Z0-9_.]+$/.test(handle)) throw new FieldError('username', errorKey);
+    return handle;
+};
+
+const escapeWifi = (value) => String(value).replace(/([\\;,:"])/g, '\\$1');
+
+const vietqrErrorField = {
+    error_vietqr_bank: 'bank',
+    error_vietqr_account: 'account',
+    error_vietqr_amount: 'amount',
+};
+
+// Each builder turns the raw form values into the string encoded in the QR.
+const payloadBuilders = {
+    url: (d) => normalizeUrl('url', required(d, 'url')),
+    facebook: (d) => normalizeUrl('url', required(d, 'url')),
+    linkedin: (d) => normalizeUrl('url', required(d, 'url')),
+    youtube: (d) => {
+        const value = required(d, 'url');
+        return /youtube\.com|youtu\.be/i.test(value) ? normalizeUrl('url', value) : `https://www.youtube.com/@${value.replace(/^@/, '')}`;
+    },
+    spotify: (d) => {
+        const value = required(d, 'url');
+        if (!/spotify\.com/i.test(value)) throw new FieldError('url', 'error_spotify_invalid');
+        return normalizeUrl('url', value);
+    },
+    text: (d) => required(d, 'text'),
+    email: (d) => {
+        const email = required(d, 'email');
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new FieldError('email', 'error_email_invalid');
+        return `mailto:${email.toLowerCase()}`;
+    },
+    phone: (d) => {
+        const phone = required(d, 'phone');
+        if (!/^[\d\s+()-]+$/.test(phone)) throw new FieldError('phone', 'error_phone_invalid');
+        return `tel:${phone.replace(/[\s()-]/g, '')}`;
+    },
+    sms: (d) => {
+        const phone = payloadBuilders.phone(d).slice(4);
+        return d.message ? `sms:${phone}?body=${encodeURIComponent(d.message)}` : `sms:${phone}`;
+    },
+    wifi: (d) => {
+        const ssid = escapeWifi(required(d, 'ssid'));
+        if (d.security === 'nopass') return `WIFI:T:nopass;S:${ssid};;`;
+        return `WIFI:T:${d.security};S:${ssid};P:${escapeWifi(d.password || '')};;`;
+    },
+    whatsapp: (d) => {
+        const cleaned = required(d, 'phone').replace(/[\s()-]/g, '');
+        if (!/^\+?\d{10,15}$/.test(cleaned)) throw new FieldError('phone', 'error_whatsapp_invalid');
+        const digits = cleaned.replace(/\D/g, '');
+        return `https://wa.me/${digits}${d.message ? `?text=${encodeURIComponent(d.message)}` : ''}`;
+    },
+    zalo: (d) => {
+        let digits = required(d, 'phone').replace(/\D/g, '');
+        if (digits.startsWith('84') && digits.length === 11) digits = `0${digits.slice(2)}`;
+        if (!/^0\d{9}$/.test(digits)) throw new FieldError('phone', 'error_zalo_invalid');
+        return `https://zalo.me/${digits}`;
+    },
+    location: (d) => {
+        const query = required(d, 'query');
+        const coords = query.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+        if (coords) return `https://maps.google.com/?q=${coords[1]},${coords[2]}`;
+        return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
+    },
+    instagram: (d) => `https://www.instagram.com/${extractHandle(required(d, 'username'), /instagram\.com\/([^/?#]+)/i, 'error_instagram_invalid')}`,
+    tiktok: (d) => `https://www.tiktok.com/@${extractHandle(required(d, 'username'), /tiktok\.com\/@([^/?#]+)/i, 'error_tiktok_invalid')}`,
+    telegram: (d) => `https://t.me/${extractHandle(required(d, 'username'), /t\.me\/([^/?#]+)/i, 'error_telegram_invalid')}`,
+    x: (d) => `https://x.com/${extractHandle(required(d, 'username'), /(?:x|twitter)\.com\/([^/?#]+)/i, 'error_username_invalid')}`,
+    discord: (d) => {
+        const invite = required(d, 'invite');
+        const code = (invite.match(/discord(?:\.gg|(?:app)?\.com\/invite)\/([\w-]+)/i) || [null, invite])[1];
+        return `https://discord.gg/${code}`;
+    },
+    vietqr: (d) => {
+        try {
+            return buildVietQR({ bin: d.bank, account: required(d, 'account'), amount: d.amount, message: d.message });
+        } catch (error) {
+            if (error instanceof FieldError) throw error;
+            throw new FieldError(vietqrErrorField[error.message] || 'account', error.message);
+        }
+    },
+    vcard: (d) => {
+        required(d, 'fullName');
+        if (d.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email)) throw new FieldError('email', 'error_email_invalid');
+        return buildVCard({ ...d, website: d.website ? normalizeUrl('website', d.website) : '' });
+    },
+};
+
+const state = {
+    dataType: 'url',
+    shapes: { bodyShape: 'square', eyeFrameShape: 'square', eyeBallShape: 'square' },
+    activePreset: null,
+};
+
+let generateTimeout;
+const scheduleGenerate = (options = {}) => {
+    clearTimeout(generateTimeout);
+    generateTimeout = setTimeout(() => window.generateQR(options), 350);
+};
+
+const $ = (id) => document.getElementById(id);
+const radioValue = (name, fallback) => document.querySelector(`input[name="${name}"]:checked`)?.value || fallback;
+const setRadio = (name, value) => {
+    const input = document.querySelector(`input[name="${name}"][value="${value}"]`);
+    if (input) input.checked = true;
+};
+
+function init() {
+    ActivityLogger.init();
+    ActivityLogger.log('App initialized');
+
+    ThemeManager.init();
+    LanguageManager.init();
+
+    renderDataTypes();
+    renderFields();
+    renderShapePickers();
+    renderPresets();
+    renderLogoGallery();
+    setupEventListeners();
+    syncCustomizePanels();
+    createErrorReportButton();
+}
+
 window.toggleDarkMode = () => {
     ActivityLogger.log('Theme toggled');
     ThemeManager.toggle();
 };
+
 window.toggleLanguage = () => {
     ActivityLogger.log('Language toggled', { to: LanguageManager.current === 'vi' ? 'en' : 'vi' });
     LanguageManager.toggle();
-    refreshGalleryLabels();
+    renderDataTypeLabels();
+    renderFields({ keepValues: true });
+    refreshTitles();
+    scheduleGenerate();
 };
 
-// Test function for debugging
-window.testQR = async () => {
-    console.log('=== TESTING QR with simple URL ===');
-    await QRGenerator.generate('https://google.com');
+window.switchTab = (tabName) => {
+    ActivityLogger.log('Tab switched', { tab: tabName });
+    document.querySelectorAll('.tab-content').forEach((content) => content.classList.add('hidden'));
+    document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.dataset.tab === tabName));
+    $(`tab-${tabName}`)?.classList.remove('hidden');
 };
 
-// Render data type cards from config
+function typeLabel(config) {
+    return config.labelKey ? t(config.labelKey) : config.label;
+}
+
 function renderDataTypes() {
-    const container = document.getElementById('dataTypeGrid');
+    const container = $('dataTypeGrid');
     if (!container) return;
-    
-    // Clear existing cards
     container.innerHTML = '';
-    
-    // Render only enabled types
-    let isFirst = true;
+
     Object.entries(dataTypes).forEach(([type, config]) => {
-        if (!config.enabled) return;
-        
-        const card = document.createElement('div');
-        card.className = 'data-card card-bg p-4 rounded-xl border-2 border-gray-200 text-center';
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'data-card';
         card.dataset.type = type;
-        
-        // First enabled card is active by default
-        if (isFirst) {
-            card.classList.add('active-card');
-            selectedDataType = type;
-            isFirst = false;
-        }
-        
+        card.classList.toggle('active-card', type === state.dataType);
         card.innerHTML = `
-            <div class="text-4xl mb-2">
-                <i class="${config.icon}"></i>
-                <span class="icon-fallback">${config.iconFallback}</span>
-            </div>
-            <div class="text-sm font-medium text-gray-700 dark:text-gray-300">${config.label}</div>
-        `;
-        
+            <span class="data-card-icon"><i class="${config.icon}"></i><span class="icon-fallback">${config.iconFallback}</span></span>
+            <span class="data-card-label"></span>`;
+        card.querySelector('.data-card-label').textContent = typeLabel(config);
+        card.addEventListener('click', () => selectDataType(type));
         container.appendChild(card);
     });
 }
 
+function renderDataTypeLabels() {
+    document.querySelectorAll('.data-card').forEach((card) => {
+        card.querySelector('.data-card-label').textContent = typeLabel(dataTypes[card.dataset.type]);
+    });
+}
+
+function selectDataType(type) {
+    state.dataType = type;
+    document.querySelectorAll('.data-card').forEach((c) => c.classList.toggle('active-card', c.dataset.type === type));
+    ActivityLogger.log('Data type selected', { type });
+    renderFields();
+    $('shortLinkWarning')?.classList.add('hidden');
+    resetPreview();
+}
+
+function resetPreview() {
+    const qr = $('qrcode');
+    if (!qr) return;
+    QRGenerator.lastState = null;
+    qr.innerHTML = `<p class="qr-placeholder text-gray-400 text-sm text-center px-6">${t('qr_preview_here')}</p>`;
+    qr.classList.remove('is-transparent');
+    $('downloadSection')?.classList.add('hidden');
+    $('contrastWarning')?.classList.add('hidden');
+    $('qrMeta').textContent = '';
+}
+
+function renderFields({ keepValues = false } = {}) {
+    const container = $('inputFields');
+    if (!container) return;
+    const previous = keepValues ? collectFormValues() : {};
+    container.innerHTML = '';
+
+    (fields[state.dataType] || fields.url).forEach((field) => {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'form-group';
+
+        const label = document.createElement('label');
+        label.className = 'field-label';
+        label.htmlFor = `field-${field.name}`;
+        label.textContent = t(field.labelKey);
+        if (field.optional) {
+            const optional = document.createElement('span');
+            optional.className = 'optional-tag';
+            optional.textContent = t('optional');
+            label.appendChild(optional);
+        }
+
+        let input;
+        if (field.type === 'select') {
+            input = document.createElement('select');
+            field.options.forEach((opt) => {
+                const option = document.createElement('option');
+                option.value = opt.value;
+                option.textContent = opt.labelKey ? t(opt.labelKey) : opt.label;
+                input.appendChild(option);
+            });
+        } else if (field.type === 'textarea') {
+            input = document.createElement('textarea');
+            input.rows = 3;
+        } else {
+            input = document.createElement('input');
+            input.type = field.type;
+        }
+        if (field.placeholderKey) input.placeholder = t(field.placeholderKey);
+        if (field.inputMode) input.inputMode = field.inputMode;
+        if (field.maxLength) input.maxLength = field.maxLength;
+        input.id = `field-${field.name}`;
+        input.name = field.name;
+        input.className = 'field';
+        if (previous[field.name] !== undefined) input.value = previous[field.name];
+
+        input.addEventListener('input', () => {
+            clearFieldError(field.name);
+            scheduleGenerate({ silent: true });
+        });
+        input.addEventListener('change', () => window.generateQR());
+
+        const error = document.createElement('p');
+        error.className = 'field-error hidden';
+        error.id = `error-${field.name}`;
+
+        wrapper.append(label, input, error);
+        container.appendChild(wrapper);
+    });
+
+    const hasCampaign = (fields[state.dataType] || []).some((field) => field.hasCampaign);
+    $('campaignSection')?.classList.toggle('hidden', !hasCampaign);
+}
+
+function collectFormValues() {
+    const values = {};
+    document.querySelectorAll('#inputFields input, #inputFields select, #inputFields textarea').forEach((input) => {
+        values[input.name] = input.value.trim();
+    });
+    return values;
+}
+
+function clearFieldError(name) {
+    $(`error-${name}`)?.classList.add('hidden');
+    $(`field-${name}`)?.classList.remove('is-invalid');
+}
+
+function showFieldError(name, messageKey) {
+    const error = $(`error-${name}`);
+    const input = $(`field-${name}`);
+    if (error) {
+        error.textContent = t(messageKey);
+        error.classList.remove('hidden');
+    }
+    input?.classList.add('is-invalid');
+}
+
+function appendCampaign(value) {
+    const hasCampaign = (fields[state.dataType] || []).some((field) => field.hasCampaign);
+    if (!hasCampaign || !$('enableCampaign')?.checked) return value;
+    const params = [['utm_source', 'utmSource'], ['utm_medium', 'utmMedium'], ['utm_campaign', 'utmCampaign']]
+        .map(([key, id]) => [key, $(id)?.value.trim()])
+        .filter(([, v]) => v)
+        .map(([key, v]) => `${key}=${encodeURIComponent(v)}`);
+    if (!params.length) return value;
+    return value + (value.includes('?') ? '&' : '?') + params.join('&');
+}
+
+function updateShortLinkWarning(payload) {
+    const box = $('shortLinkWarning');
+    if (!box) return;
+    const host = /^https?:\/\//i.test(payload || '') ? detectShortLink(payload) : null;
+    box.classList.toggle('hidden', !host);
+    if (host) box.textContent = t('shortlink_warning').replace('{host}', host);
+}
+
+// Returns the QR payload, or null when the form is empty/invalid.
+function buildPayload({ silent }) {
+    const values = collectFormValues();
+    const typeFields = fields[state.dataType] || [];
+    const hasInput = typeFields.some((f) => f.type !== 'select' && values[f.name]);
+    typeFields.forEach((f) => clearFieldError(f.name));
+    if (!hasInput) return null;
+
+    try {
+        const payload = appendCampaign(payloadBuilders[state.dataType](values));
+        updateShortLinkWarning(payload);
+        return payload;
+    } catch (error) {
+        if (!(error instanceof FieldError)) throw error;
+        if (!silent) showFieldError(error.field, error.messageKey);
+        return null;
+    }
+}
+
+function readStyle() {
+    const center = radioValue('centerOption', 'none');
+    const frameStyle = radioValue('frameStyle', 'none');
+    return {
+        colorDark: $('qrColorDark').value,
+        colorLight: $('qrColorLight').value,
+        transparentBg: $('transparentBg').checked,
+        gradientEnabled: radioValue('colorMode', 'solid') === 'gradient',
+        colorGradient: $('qrColorGradient').value,
+        gradientType: radioValue('gradientType', 'linear'),
+        gradientAngle: parseInt($('gradientAngle').value || '0', 10),
+        customEyes: $('customEyeColor').checked,
+        eyeFrame: $('eyeFrameColor').value,
+        eyeBall: $('eyeBallColor').value,
+        ...state.shapes,
+        center: {
+            type: center,
+            logoUrl: center === 'logo' ? QRGenerator.getActiveLogoUrl($('logoRemoveBg').checked) : null,
+            logoSizeRatio: parseInt($('logoSize').value || '20', 10) / 100,
+            text: center === 'text' ? $('centerText').value.trim() : '',
+            textColor: $('centerTextColor').value,
+        },
+        frame: {
+            style: frameStyle,
+            text: $('frameText').value,
+            color: $('frameColor').value,
+            textColor: $('frameTextColor').value,
+        },
+    };
+}
+
+function showContrast(contrast) {
+    const box = $('contrastWarning');
+    if (!box) return;
+    const messages = [];
+    if (contrast.ratio < 3) messages.push(t('contrast_bad'));
+    else if (contrast.ratio < 4.5) messages.push(t('contrast_low'));
+    if (contrast.inverted) messages.push(t('contrast_inverted'));
+    box.classList.toggle('hidden', messages.length === 0);
+    box.textContent = messages.join(' ');
+}
+
+window.generateQR = async ({ silent = false } = {}) => {
+    const payload = buildPayload({ silent });
+    if (!payload) return;
+
+    const style = readStyle();
+    ActivityLogger.log('QR generation started', {
+        dataType: state.dataType,
+        dataLength: payload.length,
+        center: style.center.type,
+        bodyShape: style.bodyShape,
+        frame: style.frame.style,
+    });
+
+    const result = await QRGenerator.generate(payload, style);
+    if (!result) return;
+    showContrast(result.contrast);
+    const count = QRGenerator.lastState.model.moduleCount;
+    $('qrMeta').textContent = `${count}×${count} · ${payload.length} ${t('chars')}`;
+};
+
+window.downloadQR = (format) => {
+    const size = parseInt(radioValue('exportSize', '1024'), 10);
+    ActivityLogger.log('Download QR', { format, size });
+    QRGenerator.download(format, size);
+};
+
+function renderShapePickers() {
+    const groups = {
+        bodyShape: BODY_SHAPES,
+        eyeFrameShape: EYE_FRAME_SHAPES,
+        eyeBallShape: EYE_BALL_SHAPES,
+    };
+    const iconKind = { bodyShape: 'body', eyeFrameShape: 'frame', eyeBallShape: 'ball' };
+
+    document.querySelectorAll('[data-shape-group]').forEach((container) => {
+        const group = container.dataset.shapeGroup;
+        container.innerHTML = '';
+        groups[group].forEach((shape) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'shape-btn';
+            button.dataset.shape = shape;
+            button.dataset.labelKey = `shape_${shape}`;
+            button.innerHTML = shapeIconSvg(iconKind[group], shape);
+            button.addEventListener('click', () => {
+                state.shapes[group] = shape;
+                markPresetCustom();
+                syncShapeButtons();
+                scheduleGenerate();
+            });
+            container.appendChild(button);
+        });
+    });
+    syncShapeButtons();
+    refreshTitles();
+}
+
+function syncShapeButtons() {
+    document.querySelectorAll('[data-shape-group]').forEach((container) => {
+        const current = state.shapes[container.dataset.shapeGroup];
+        container.querySelectorAll('.shape-btn').forEach((btn) => {
+            const selected = btn.dataset.shape === current;
+            btn.classList.toggle('is-selected', selected);
+            btn.setAttribute('aria-pressed', String(selected));
+        });
+    });
+}
+
+function renderPresets() {
+    const container = $('presetGrid');
+    if (!container) return;
+    container.innerHTML = '';
+    qrPresets.forEach((preset) => {
+        const s = preset.style;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'preset-btn';
+        button.dataset.presetId = preset.id;
+        button.dataset.labelKey = preset.labelKey;
+        const gradientId = `preset-${preset.id}`;
+        const fill = s.gradientEnabled ? `url(#${gradientId})` : s.colorDark;
+        const defs = s.gradientEnabled
+            ? `<defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${s.colorDark}"/><stop offset="1" stop-color="${s.colorGradient}"/></linearGradient></defs>`
+            : '';
+        const icon = shapeIconSvg('body', s.bodyShape).replace('aria-hidden="true">', `aria-hidden="true">${defs}`).replace('currentColor', fill);
+        button.innerHTML = `
+            <span class="preset-swatch" style="background:${s.colorLight}"><span class="preset-icon">${icon}</span></span>
+            <span class="preset-label"></span>`;
+        button.addEventListener('click', () => applyPreset(preset));
+        container.appendChild(button);
+    });
+    refreshTitles();
+}
+
+function markPresetCustom() {
+    state.activePreset = null;
+    document.querySelectorAll('.preset-btn').forEach((btn) => btn.classList.remove('is-selected'));
+}
+
+function setColor(id, value) {
+    const picker = $(id);
+    const parsed = QRGenerator.parseColor(value);
+    if (!picker || !parsed) return;
+    picker.value = parsed;
+    const hex = $(picker.dataset.hexInput);
+    if (hex) {
+        hex.value = parsed;
+        hex.classList.remove('is-invalid');
+    }
+    $(`${id}Error`)?.classList.add('hidden');
+}
+
+function applyPreset(preset) {
+    const s = preset.style;
+    setColor('qrColorDark', s.colorDark);
+    setColor('qrColorLight', s.colorLight);
+    if (s.colorGradient) setColor('qrColorGradient', s.colorGradient);
+    setRadio('colorMode', s.gradientEnabled ? 'gradient' : 'solid');
+    setRadio('gradientType', s.gradientType || 'linear');
+    if (s.gradientAngle !== undefined) $('gradientAngle').value = String(s.gradientAngle);
+    $('customEyeColor').checked = !!s.customEyes;
+    setColor('eyeFrameColor', s.eyeFrame || s.colorDark);
+    setColor('eyeBallColor', s.eyeBall || s.colorDark);
+    $('transparentBg').checked = false;
+    state.shapes = { bodyShape: s.bodyShape, eyeFrameShape: s.eyeFrameShape, eyeBallShape: s.eyeBallShape };
+
+    const frame = s.frame || { style: 'none' };
+    setRadio('frameStyle', frame.style);
+    if (frame.color) setColor('frameColor', frame.color);
+    if (frame.textColor) setColor('frameTextColor', frame.textColor);
+    if (frame.style !== 'none' && !$('frameText').value.trim()) $('frameText').value = t('frame_default_text');
+
+    state.activePreset = preset.id;
+    document.querySelectorAll('.preset-btn').forEach((btn) => btn.classList.toggle('is-selected', btn.dataset.presetId === preset.id));
+    ActivityLogger.log('Preset applied', { preset: preset.id });
+    syncShapeButtons();
+    syncCustomizePanels();
+    scheduleGenerate();
+}
+
 function renderLogoGallery() {
-    const container = document.getElementById('logoGallery');
+    const container = $('logoGallery');
     if (!container) return;
     container.innerHTML = '';
 
@@ -425,31 +616,22 @@ function renderLogoGallery() {
         button.dataset.labelKey = item.labelKey;
         button.innerHTML = `<img src="${svgToDataUrl(item.svg)}" alt="">`;
         button.addEventListener('click', async () => {
-            const logoRadio = document.querySelector('input[name="centerOption"][value="logo"]');
-            if (logoRadio && !logoRadio.checked) {
-                logoRadio.checked = true;
-                logoRadio.dispatchEvent(new Event('change'));
-            }
-            await applyLogoSource({
-                url: svgToDataUrl(item.svg),
-                name: item.id,
-                source: 'gallery',
-                galleryId: item.id,
-            });
-            const fileInput = document.getElementById('logoFile');
-            if (fileInput) fileInput.value = '';
+            await applyLogoSource({ url: svgToDataUrl(item.svg), name: item.id, source: 'gallery', galleryId: item.id });
+            $('logoFile').value = '';
             setGallerySelection(item.id);
         });
         container.appendChild(button);
     });
-    refreshGalleryLabels();
+    refreshTitles();
 }
 
-function refreshGalleryLabels() {
-    document.querySelectorAll('.logo-gallery-btn').forEach((btn) => {
-        const label = LanguageManager.translate(btn.dataset.labelKey);
+function refreshTitles() {
+    document.querySelectorAll('.logo-gallery-btn, .shape-btn, .preset-btn').forEach((btn) => {
+        const label = t(btn.dataset.labelKey);
         btn.setAttribute('aria-label', label);
         btn.title = label;
+        const text = btn.querySelector('.preset-label');
+        if (text) text.textContent = label;
     });
 }
 
@@ -459,49 +641,30 @@ function setGallerySelection(id) {
     });
 }
 
-function updateLogoSizeLabel() {
-    const slider = document.getElementById('logoSize');
-    const label = document.getElementById('logoSizeValue');
-    if (slider && label) {
-        label.textContent = `${slider.value}%`;
-    }
-}
-
-function setLogoControlsEnabled(enabled) {
-    const logoFile = document.getElementById('logoFile');
-    const logoSize = document.getElementById('logoSize');
-    const logoRemoveBg = document.getElementById('logoRemoveBg');
-    if (logoFile) logoFile.disabled = !enabled;
-    if (logoSize) logoSize.disabled = !enabled;
-    if (logoRemoveBg) logoRemoveBg.disabled = !enabled;
-}
-
 function syncCustomizePanels() {
-    const gradientOn = document.querySelector('input[name="colorMode"]:checked')?.value === 'gradient';
-    const gradientType = document.querySelector('input[name="gradientType"]:checked')?.value || 'linear';
-    const customEyes = !!document.getElementById('customEyeColor')?.checked;
-    document.getElementById('gradientControls')?.classList.toggle('hidden', !gradientOn);
-    document.getElementById('gradientAngleWrap')?.classList.toggle('hidden', !gradientOn || gradientType !== 'linear');
-    document.getElementById('eyeColorControls')?.classList.toggle('hidden', !customEyes);
+    const gradientOn = radioValue('colorMode', 'solid') === 'gradient';
+    const gradientType = radioValue('gradientType', 'linear');
+    const center = radioValue('centerOption', 'none');
+    const frameStyle = radioValue('frameStyle', 'none');
 
-    document.querySelectorAll('input[name="colorMode"]').forEach((input) => {
-        input.closest('.mode-chip')?.classList.toggle('is-active', input.checked);
-    });
-    document.querySelectorAll('input[name="gradientType"]').forEach((input) => {
-        input.closest('.mode-chip')?.classList.toggle('is-active', input.checked);
-    });
+    $('gradientControls').classList.toggle('hidden', !gradientOn);
+    $('gradientAngleWrap').classList.toggle('hidden', gradientType !== 'linear');
+    $('eyeColorControls').classList.toggle('hidden', !$('customEyeColor').checked);
+    $('logoControls').classList.toggle('hidden', center !== 'logo');
+    $('textControls').classList.toggle('hidden', center !== 'text');
+    $('frameControls').classList.toggle('hidden', frameStyle === 'none');
+    $('frameTextColorWrap').classList.toggle('hidden', frameStyle === 'caption');
 
-    const logoOn = document.querySelector('input[name="centerOption"]:checked')?.value === 'logo';
-    setLogoControlsEnabled(!!logoOn);
-    updateLogoSizeLabel();
+    document.querySelectorAll('.mode-chip input').forEach((input) => {
+        input.closest('.mode-chip').classList.toggle('is-active', input.checked);
+    });
+    $('logoSizeValue').textContent = `${$('logoSize').value}%`;
 }
 
 async function applyLogoSource(source) {
-    const preview = document.getElementById('logoPreview');
-    if (preview) {
-        preview.classList.remove('hidden');
-        preview.innerHTML = `<p class="text-sm text-gray-500">${LanguageManager.translate('logo_processing')}</p>`;
-    }
+    const preview = $('logoPreview');
+    preview.classList.remove('hidden');
+    preview.innerHTML = `<p class="text-sm text-gray-500">${t('logo_processing')}</p>`;
 
     try {
         QRGenerator.currentLogo = await QRGenerator.prepareLogo(source);
@@ -512,289 +675,99 @@ async function applyLogoSource(source) {
             height: QRGenerator.currentLogo.height,
             source: QRGenerator.currentLogo.source,
         });
-        autoGenerateQR();
+        scheduleGenerate();
     } catch (error) {
         console.error('Failed to process logo:', error);
         ActivityLogger.log('Logo processing error', { error: error.message });
         QRGenerator.currentLogo = null;
-        if (preview) {
-            preview.classList.remove('hidden');
-            preview.innerHTML = `<p class="text-sm text-red-500">${LanguageManager.translate('logo_error')}</p>`;
-        }
+        preview.innerHTML = `<p class="text-sm text-red-500">${t('logo_error')}</p>`;
     }
 }
 
 function refreshLogoPreview() {
-    const preview = document.getElementById('logoPreview');
+    const preview = $('logoPreview');
     const logo = QRGenerator.currentLogo;
     if (!preview || !logo) return;
 
     const img = document.createElement('img');
-    img.src = document.getElementById('logoRemoveBg')?.checked ? logo.processedUrl : logo.url;
+    img.src = $('logoRemoveBg').checked ? logo.processedUrl : logo.url;
     img.alt = logo.name;
     img.className = 'logo-preview-img rounded-lg border-2 border-gray-300';
 
     preview.classList.remove('hidden');
-    preview.innerHTML = `<p class="text-xs text-gray-500 dark:text-gray-400 mb-2">${LanguageManager.translate('logo_ready')} ${logo.width}×${logo.height}</p>`;
+    preview.innerHTML = `<p class="text-xs text-gray-500 dark:text-gray-400 mb-2">${t('logo_ready')} ${logo.width}×${logo.height}</p>`;
     preview.appendChild(img);
 }
 
-// Tab switching function
-window.switchTab = (tabName) => {
-    ActivityLogger.log('Tab switched', { tab: tabName });
-    
-    // Hide all tab contents
-    document.querySelectorAll('.tab-content').forEach(content => {
-        content.classList.add('hidden');
-    });
-    
-    // Remove active from all tabs
-    document.querySelectorAll('.tab').forEach(tab => {
-        tab.classList.remove('active');
-    });
-    
-    // Show selected tab content
-    const selectedContent = document.getElementById(`tab-${tabName}`);
-    if (selectedContent) {
-        selectedContent.classList.remove('hidden');
-    }
-    
-    // Add active to selected tab
-    const selectedTab = document.querySelector(`[data-tab="${tabName}"]`);
-    if (selectedTab) {
-        selectedTab.classList.add('active');
-    }
-};
-
-// Setup all event listeners
 function setupEventListeners() {
-    // QR Generation
-    window.generateQR = async () => {
-        const data = await getData();
-        if (!data) {
-            return; // Silently fail if no data
-        }
-        
-        const centerOption = document.querySelector('input[name="centerOption"]:checked')?.value;
-        const hasLogo = centerOption === 'logo' && !!QRGenerator.currentLogo;
-        const hasText = centerOption === 'text' && document.getElementById('centerText')?.value;
-        const colorDark = QRGenerator.parseColor(document.getElementById('qrColorDark')?.value) || '#000000';
-        const colorLight = QRGenerator.parseColor(document.getElementById('qrColorLight')?.value) || '#ffffff';
-        const colorGradient = QRGenerator.parseColor(document.getElementById('qrColorGradient')?.value) || '#4f46e5';
-        const gradientEnabled = document.querySelector('input[name="colorMode"]:checked')?.value === 'gradient';
-        const gradientType = document.querySelector('input[name="gradientType"]:checked')?.value || 'linear';
-        const gradientAngle = parseInt(document.getElementById('gradientAngle')?.value || '0', 10);
-        const customEyes = !!document.getElementById('customEyeColor')?.checked;
-        const eyeFrame = QRGenerator.parseColor(document.getElementById('eyeFrameColor')?.value) || colorDark;
-        const eyeBall = QRGenerator.parseColor(document.getElementById('eyeBallColor')?.value) || colorDark;
-        const logoSizeRatio = parseInt(document.getElementById('logoSize')?.value || '20', 10) / 100;
-        const logoRemoveBg = !!document.getElementById('logoRemoveBg')?.checked;
-        const size = parseInt(document.getElementById('qrSize')?.value || 300);
-        
-        ActivityLogger.log('QR generation started', {
-            dataType: selectedDataType,
-            dataLength: data.length,
-            centerOption,
-            hasLogo,
-            hasText,
-            colorDark,
-            colorLight,
-            gradientEnabled,
-            customEyes,
-            size,
-        });
-        
-        try {
-            await QRGenerator.generate(data, {
-                colorDark,
-                colorLight,
-                colorGradient,
-                gradientEnabled,
-                gradientType,
-                gradientAngle,
-                customEyes,
-                eyeFrame,
-                eyeBall,
-                hasLogo,
-                hasText,
-                logoSizeRatio,
-                logoRemoveBg,
-                size,
-                correctLevel: (hasLogo || hasText) ? 'H' : 'M',
-            });
-            
-            ActivityLogger.log('QR generation successful');
-        } catch (error) {
-            ActivityLogger.log('QR generation error', { error: error.message });
-            console.error('QR Generation Error:', error);
-        }
-    };
-    
-    // Download
-    window.downloadQR = (format) => {
-        ActivityLogger.log('Download QR', { format });
-        QRGenerator.download(format);
-    };
-    
-    // Data type selection
-    document.querySelectorAll('.data-card').forEach(card => {
-        card.addEventListener('click', () => {
-            // Remove active from all cards
-            document.querySelectorAll('.data-card').forEach(c => c.classList.remove('active-card'));
-            
-            // Add active to clicked card
-            card.classList.add('active-card');
-            
-            // Update selected type and show inputs
-            selectedDataType = card.dataset.type;
-            ActivityLogger.log('Data type selected', { type: selectedDataType });
-            updateFields();
-        });
-    });
-    
-    // Center option radios
-    document.querySelectorAll('input[name="centerOption"]').forEach(radio => {
-        radio.addEventListener('change', function() {
-            ActivityLogger.log('Center option changed', { option: this.value });
-            
-            const centerText = document.getElementById('centerText');
-            const centerTextColor = document.getElementById('centerTextColor');
-            const textDisabled = this.value !== 'text';
-            
-            if (centerText) centerText.disabled = textDisabled;
-            setColorFieldDisabled(centerTextColor, textDisabled);
-            setLogoControlsEnabled(this.value === 'logo');
-            
-            // Auto-generate when option changes
-            autoGenerateQR();
-        });
-    });
-    
-    // Logo file upload with preview
-    const logoFileInput = document.getElementById('logoFile');
-    if (logoFileInput) {
-        logoFileInput.addEventListener('change', async function(e) {
-            const file = e.target.files[0];
-            if (!file) return;
-            await applyLogoSource({
-                url: await QRGenerator.fileToDataUrl(file),
-                name: file.name,
-                source: 'file',
-            });
-            setGallerySelection(null);
-        });
-    }
-
-    const logoSize = document.getElementById('logoSize');
-    if (logoSize) {
-        logoSize.addEventListener('input', () => {
-            updateLogoSizeLabel();
-            autoGenerateQR();
-        });
-    }
-
-    const logoRemoveBg = document.getElementById('logoRemoveBg');
-    if (logoRemoveBg) {
-        logoRemoveBg.addEventListener('change', () => {
-            refreshLogoPreview();
-            autoGenerateQR();
-        });
-    }
-
-    document.querySelectorAll('input[name="colorMode"]').forEach((radio) => {
+    document.querySelectorAll('input[name="colorMode"], input[name="gradientType"], input[name="centerOption"], input[name="frameStyle"]').forEach((radio) => {
         radio.addEventListener('change', () => {
+            if (radio.name === 'frameStyle' && radio.value !== 'none' && !$('frameText').value.trim()) {
+                $('frameText').value = t('frame_default_text');
+            }
+            if (radio.name !== 'centerOption') markPresetCustom();
             syncCustomizePanels();
-            autoGenerateQR();
+            scheduleGenerate();
         });
     });
-    document.querySelectorAll('input[name="gradientType"]').forEach((radio) => {
-        radio.addEventListener('change', () => {
-            syncCustomizePanels();
-            autoGenerateQR();
-        });
+    document.querySelectorAll('input[name="exportSize"]').forEach((radio) => {
+        radio.addEventListener('change', syncCustomizePanels);
     });
-    const gradientAngle = document.getElementById('gradientAngle');
-    if (gradientAngle) gradientAngle.addEventListener('change', autoGenerateQR);
 
-    const customEyeColor = document.getElementById('customEyeColor');
-    if (customEyeColor) {
-        customEyeColor.addEventListener('change', () => {
+    ['customEyeColor', 'transparentBg'].forEach((id) => {
+        $(id).addEventListener('change', () => {
+            markPresetCustom();
             syncCustomizePanels();
-            autoGenerateQR();
+            scheduleGenerate();
         });
-    }
-    
-    // Campaign tracking
-    const enableCampaign = document.getElementById('enableCampaign');
-    if (enableCampaign) {
-        enableCampaign.addEventListener('change', function() {
-            ActivityLogger.log('Campaign tracking toggled', { enabled: this.checked });
-            document.getElementById('campaignFields')?.classList.toggle('hidden', !this.checked);
-            autoGenerateQR();
-        });
-    }
-    
+    });
+    $('gradientAngle').addEventListener('change', scheduleGenerate);
+
+    $('logoFile').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        await applyLogoSource({ url: await QRGenerator.fileToDataUrl(file), name: file.name, source: 'file' });
+        setGallerySelection(null);
+    });
+    $('logoSize').addEventListener('input', () => {
+        syncCustomizePanels();
+        scheduleGenerate();
+    });
+    $('logoRemoveBg').addEventListener('change', () => {
+        refreshLogoPreview();
+        scheduleGenerate();
+    });
+
+    ['centerText', 'frameText', 'utmSource', 'utmMedium', 'utmCampaign'].forEach((id) => {
+        $(id).addEventListener('input', () => scheduleGenerate({ silent: true }));
+    });
+    $('enableCampaign').addEventListener('change', function onCampaignToggle() {
+        ActivityLogger.log('Campaign tracking toggled', { enabled: this.checked });
+        $('campaignFields').classList.toggle('hidden', !this.checked);
+        scheduleGenerate();
+    });
+
     bindColorInputs();
-    
-    // QR Size input - validate and auto-generate on blur
-    const qrSize = document.getElementById('qrSize');
-    if (qrSize) {
-        qrSize.addEventListener('blur', function() {
-            let size = parseInt(this.value);
-            // Validate size range
-            if (isNaN(size) || size < 100) {
-                size = 100;
-                this.value = 100;
-            } else if (size > 1000) {
-                size = 1000;
-                this.value = 1000;
-            }
-            ActivityLogger.log('QR size changed', { size });
-            autoGenerateQR();
-        });
-        // Also trigger on Enter key
-        qrSize.addEventListener('keypress', function(e) {
-            if (e.key === 'Enter') {
-                this.blur();
-            }
-        });
-    }
-    
-    // Center text - auto-generate on change
-    const centerText = document.getElementById('centerText');
-    if (centerText) centerText.addEventListener('input', autoGenerateQR);
-    
-    // UTM fields - auto-generate on change
-    const utmSource = document.getElementById('utmSource');
-    const utmMedium = document.getElementById('utmMedium');
-    const utmCampaign = document.getElementById('utmCampaign');
-    if (utmSource) utmSource.addEventListener('input', autoGenerateQR);
-    if (utmMedium) utmMedium.addEventListener('input', autoGenerateQR);
-    if (utmCampaign) utmCampaign.addEventListener('input', autoGenerateQR);
-}
-
-function setColorFieldDisabled(picker, disabled) {
-    if (!picker) return;
-    picker.disabled = disabled;
-    const hex = document.getElementById(picker.dataset.hexInput);
-    if (hex) hex.disabled = disabled;
 }
 
 function bindColorInputs() {
     document.querySelectorAll('input[type="color"][data-hex-input]').forEach((picker) => {
-        const hex = document.getElementById(picker.dataset.hexInput);
+        const hex = $(picker.dataset.hexInput);
         if (!hex) return;
-        const errorEl = document.getElementById(`${picker.id}Error`);
-
+        const errorEl = $(`${picker.id}Error`);
         const showError = (show) => {
             hex.classList.toggle('is-invalid', show);
-            if (errorEl) errorEl.classList.toggle('hidden', !show);
+            errorEl?.classList.toggle('hidden', !show);
+        };
+        const changed = () => {
+            if (!['centerTextColor', 'frameColor', 'frameTextColor'].includes(picker.id)) markPresetCustom();
+            scheduleGenerate();
         };
 
         picker.addEventListener('input', () => {
             hex.value = picker.value;
             showError(false);
-            autoGenerateQR();
+            changed();
         });
 
         hex.addEventListener('input', () => {
@@ -802,11 +775,10 @@ function bindColorInputs() {
             if (parsed) {
                 showError(false);
                 picker.value = parsed;
-                autoGenerateQR();
+                changed();
                 return;
             }
-            const incomplete = QRGenerator.isIncompleteColor(hex.value);
-            showError(!incomplete && hex.value.trim().length > 0);
+            showError(!QRGenerator.isIncompleteColor(hex.value) && hex.value.trim().length > 0);
         });
 
         hex.addEventListener('blur', () => {
@@ -814,9 +786,7 @@ function bindColorInputs() {
             if (parsed) {
                 hex.value = parsed;
                 showError(false);
-                return;
-            }
-            if (hex.value.trim()) {
+            } else if (hex.value.trim()) {
                 showError(true);
             } else {
                 hex.value = picker.value;
@@ -825,213 +795,11 @@ function bindColorInputs() {
         });
 
         hex.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                hex.blur();
-            }
+            if (e.key === 'Enter') hex.blur();
         });
     });
 }
 
-
-// Update input fields based on selected data type
-function updateFields() {
-    const container = document.getElementById('inputFields');
-    if (!container) return;
-    
-    container.innerHTML = '';
-    
-    const typeFields = fields[selectedDataType] || fields.url;
-    
-    typeFields.forEach(field => {
-        const div = document.createElement('div');
-        div.className = 'form-group';
-        
-        const label = document.createElement('label');
-        label.className = 'block text-sm font-semibold text-gray-800 dark:text-gray-200 mb-2';
-        label.textContent = LanguageManager.translate(field.labelKey);
-        
-        let input;
-        if (field.type === 'select') {
-            input = document.createElement('select');
-            field.options.forEach(opt => {
-                const option = document.createElement('option');
-                option.value = opt;
-                option.textContent = LanguageManager.translate(opt);
-                input.appendChild(option);
-            });
-        } else {
-            input = document.createElement('input');
-            input.type = field.type;
-            input.placeholder = LanguageManager.translate(field.placeholderKey);
-        }
-        
-        input.name = field.name;
-        input.className = 'w-full px-4 py-3 border-2 border-gray-200 dark:border-gray-600 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all input-bg';
-        
-        // Auto-generate on input change
-        // Use blur event for validation to avoid auto-validate while typing
-        input.addEventListener('blur', autoGenerateQR);
-        input.addEventListener('change', autoGenerateQR);
-        
-        div.appendChild(label);
-        div.appendChild(input);
-        
-        // Add error message container
-        const errorMsg = document.createElement('p');
-        errorMsg.className = 'text-xs text-red-500 mt-1 hidden';
-        errorMsg.id = `error-${field.name}`;
-        div.appendChild(errorMsg);
-        
-        container.appendChild(div);
-    });
-    
-    // Show/hide campaign section
-    const hasCampaign = typeFields.some(field => field.hasCampaign);
-    const campaignSection = document.getElementById('campaignSection');
-    if (campaignSection) {
-        campaignSection.classList.toggle('hidden', !hasCampaign);
-    }
-}
-
-// Get data from inputs with validation
-async function getData() {
-    const type = selectedDataType;
-    const inputs = document.querySelectorAll('#inputFields input, #inputFields select');
-    const data = {};
-    
-    // Collect input values
-    inputs.forEach(input => {
-        if (input.type === 'file') {
-            data[input.name] = input.files[0];
-        } else {
-            data[input.name] = input.value.trim();
-        }
-    });
-    
-    // Validate primary input based on type
-    const validator = validators[type];
-    if (validator && data.url) {
-        const result = validator(data.url);
-        if (!result.valid) {
-            const errorMsg = result.messageKey ? LanguageManager.translate(result.messageKey) : 'Invalid input';
-            alert(errorMsg);
-            return null;
-        }
-        // Use processed value
-        data.url = result.processed;
-    }
-    
-    // Validate username fields for social media
-    if (validator && data.username) {
-        const result = validator(data.username);
-        if (!result.valid) {
-            const errorMsg = result.messageKey ? LanguageManager.translate(result.messageKey) : 'Invalid input';
-            alert(errorMsg);
-            return null;
-        }
-        data.username = result.processed;
-    }
-    
-    // Validate phone fields
-    if (validators[type] && data.phone) {
-        const result = validators[type](data.phone);
-        if (!result.valid) {
-            const errorMsg = result.messageKey ? LanguageManager.translate(result.messageKey) : 'Invalid input';
-            alert(errorMsg);
-            return null;
-        }
-        data.phone = result.processed;
-    }
-    
-    // Validate email
-    if (type === 'email' && data.email) {
-        const result = validators.email(data.email);
-        if (!result.valid) {
-            const errorMsg = result.messageKey ? LanguageManager.translate(result.messageKey) : 'Invalid input';
-            alert(errorMsg);
-            return null;
-        }
-        data.email = result.processed;
-    }
-
-    let qrData = '';
-
-    switch(type) {
-    case 'url':
-    case 'youtube':
-    case 'linkedin':
-    case 'facebook':
-    case 'spotify':
-        qrData = data.url;
-        break;
-    case 'text':
-        qrData = data.text;
-        break;
-    case 'email':
-        qrData = `mailto:${data.email}`;
-        break;
-    case 'phone':
-        qrData = `tel:${data.phone}`;
-        break;
-    case 'sms':
-        qrData = `sms:${data.phone}?body=${encodeURIComponent(data.message)}`;
-        break;
-    case 'wifi':
-        qrData = `WIFI:T:${data.security};S:${data.ssid};P:${data.password};;`;
-        break;
-    case 'whatsapp':
-        qrData = `https://wa.me/${data.phone.replace(/[^0-9]/g, '')}${data.message ? '?text=' + encodeURIComponent(data.message) : ''}`;
-        break;
-    case 'instagram':
-    case 'tiktok':
-    case 'telegram':
-        // Use processed username (already contains full URL from validator)
-        qrData = data.username;
-        break;
-    case 'snapchat':
-        qrData = `https://www.snapchat.com/add/${data.username}`;
-        break;
-    case 'discord':
-        qrData = `https://discord.gg/${data.invite}`;
-        break;
-    case 'x':
-        qrData = `https://x.com/${data.username}`;
-        break;
-    case 'file':
-        return new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onload = (e) => resolve(e.target.result);
-            reader.readAsDataURL(data.file);
-        });
-    case 'address':
-        qrData = data.address;
-        break;
-    }
-
-    // Add campaign tracking if enabled
-    const typeFields = fields[type] || [];
-    const hasCampaign = typeFields.some(field => field.hasCampaign);
-    const enableCampaign = document.getElementById('enableCampaign');
-    
-    if (hasCampaign && enableCampaign?.checked) {
-        const utm = [];
-        const source = document.getElementById('utmSource')?.value;
-        const medium = document.getElementById('utmMedium')?.value;
-        const campaign = document.getElementById('utmCampaign')?.value;
-        
-        if (source) utm.push(`utm_source=${encodeURIComponent(source)}`);
-        if (medium) utm.push(`utm_medium=${encodeURIComponent(medium)}`);
-        if (campaign) utm.push(`utm_campaign=${encodeURIComponent(campaign)}`);
-        
-        if (utm.length > 0) {
-            qrData += (qrData.includes('?') ? '&' : '?') + utm.join('&');
-        }
-    }
-
-    return qrData;
-}
-
-// Start app when DOM is ready
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
 } else {

@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.0.0] - 2026-12-15
+
+### ✨ New Features
+- **Hình dạng QR** - 6 kiểu chấm (vuông, chấm tròn, bo tròn, thanh lịch, thanh dọc, kim cương), 4 kiểu khung mắt, 5 kiểu tâm mắt.
+- **Template** - 8 mẫu style dùng một click (màu + hình dạng + khung).
+- **Khung & chú thích** - Khung chữ dưới/trên hoặc chỉ chú thích ("QUÉT MÃ"), chọn màu khung và màu chữ.
+- **Nền trong suốt** cho PNG/SVG.
+- **Export theo độ phân giải** - PNG 512/1024/2048/4096 px; SVG vector giống hệt PNG; PDF giữ tỉ lệ khi có khung.
+- **Loại dữ liệu mới** - VietQR chuyển khoản (chuẩn NAPAS/EMVCo, chạy offline), Danh thiếp vCard, Zalo, Vị trí (Google Maps).
+- **Cảnh báo link rút gọn** - Nhận diện bit.ly, tinyurl… và nhắc dán link gốc (không gửi link ra dịch vụ ngoài).
+- **Cảnh báo tương phản** hiển thị trên giao diện, kể cả khi QR đảo màu.
+
+### 🎨 UI
+- Bố cục 2 cột trên desktop, preview cố định bên phải; phần thiết kế chia accordion.
+- Lỗi nhập liệu hiện ngay dưới ô thay cho `alert`; preview cập nhật khi đang gõ.
+
+### 🔧 Technical
+- `js/qr-shapes.js`: hình dạng dạng SVG path, dùng chung cho Canvas (`Path2D`) và SVG.
+- `js/qr-generator.js`: Painter pattern (`CanvasPainter`/`SvgPainter`) và một `renderScene()` duy nhất; logo/chữ giữa làm trống vùng module thay vì vẽ đè hộp trắng; QR có quiet zone 2 module.
+- `js/qr-payloads.js`: VietQR + CRC16, vCard 3.0, nhận diện link rút gọn.
+- `js/qr-presets.js`: dữ liệu template.
+
 ## [2.2.0] - 2025-11-06 ✅ COMPLETED
 
 ### ✨ New Features
