@@ -1,9 +1,147 @@
 // QR Code Generator & Styling
 import { LanguageManager } from './utils.js';
+import { buildBodyPath, buildEyePaths, roundRectPath } from './qr-shapes.js';
+
+const PREVIEW_SIZE = 640;
+const QUIET_MODULES = 2;
+const FONT_FAMILY = 'Inter, "Segoe UI", Roboto, Arial, sans-serif';
+
+const DEFAULT_STYLE = {
+    colorDark: '#000000',
+    colorLight: '#ffffff',
+    transparentBg: false,
+    gradientEnabled: false,
+    colorGradient: '#4f46e5',
+    gradientType: 'linear',
+    gradientAngle: 0,
+    customEyes: false,
+    eyeFrame: '#000000',
+    eyeBall: '#000000',
+    bodyShape: 'square',
+    eyeFrameShape: 'square',
+    eyeBallShape: 'square',
+    center: { type: 'none' },
+    frame: { style: 'none', text: '', color: '#000000', textColor: '#ffffff' },
+};
+
+const escapeXml = (value) => String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+let measureCtx = null;
+function measureText(text, size) {
+    if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+    measureCtx.font = `700 ${size}px ${FONT_FAMILY}`;
+    return measureCtx.measureText(text).width;
+}
+
+function fitFontSize(text, maxWidth, maxSize) {
+    const width = measureText(text, maxSize);
+    return width > maxWidth ? Math.max(6, maxSize * (maxWidth / width)) : maxSize;
+}
+
+function gradientGeometry(paint) {
+    const { x, y, w, h } = paint.box;
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    if (paint.type === 'radial') return { cx, cy, r: w * 0.62 };
+    const rad = ((Number(paint.angle) || 0) * Math.PI) / 180;
+    const half = w / 2;
+    return {
+        x1: cx - Math.cos(rad) * half,
+        y1: cy - Math.sin(rad) * half,
+        x2: cx + Math.cos(rad) * half,
+        y2: cy + Math.sin(rad) * half,
+    };
+}
+
+// Painter pattern: renderScene() talks only to this interface, so PNG and SVG output stay identical.
+class CanvasPainter {
+    constructor(canvas, width, height, scale) {
+        canvas.width = Math.round(width * scale);
+        canvas.height = Math.round(height * scale);
+        this.ctx = canvas.getContext('2d');
+        this.ctx.setTransform(scale, 0, 0, scale, 0, 0);
+        this.ctx.clearRect(0, 0, width, height);
+    }
+
+    resolve(paint) {
+        if (typeof paint === 'string') return paint;
+        const g = gradientGeometry(paint);
+        const gradient = paint.type === 'radial'
+            ? this.ctx.createRadialGradient(g.cx, g.cy, 0, g.cx, g.cy, g.r)
+            : this.ctx.createLinearGradient(g.x1, g.y1, g.x2, g.y2);
+        gradient.addColorStop(0, paint.from);
+        gradient.addColorStop(1, paint.to);
+        return gradient;
+    }
+
+    path(d, paint, evenodd = false) {
+        if (!d) return;
+        this.ctx.fillStyle = this.resolve(paint);
+        this.ctx.fill(new Path2D(d), evenodd ? 'evenodd' : 'nonzero');
+    }
+
+    image(asset, x, y, w, h) {
+        this.ctx.imageSmoothingEnabled = true;
+        this.ctx.imageSmoothingQuality = 'high';
+        this.ctx.drawImage(asset.img, x, y, w, h);
+    }
+
+    text(value, x, y, { size, color }) {
+        this.ctx.fillStyle = color;
+        this.ctx.font = `700 ${size}px ${FONT_FAMILY}`;
+        this.ctx.textAlign = 'center';
+        this.ctx.textBaseline = 'middle';
+        this.ctx.fillText(value, x, y);
+    }
+}
+
+class SvgPainter {
+    constructor(width, height, scale) {
+        this.width = width;
+        this.height = height;
+        this.scale = scale;
+        this.defs = [];
+        this.nodes = [];
+    }
+
+    resolve(paint) {
+        if (typeof paint === 'string') return paint;
+        const id = `qrg${this.defs.length}`;
+        const g = gradientGeometry(paint);
+        const stops = `<stop offset="0" stop-color="${paint.from}"/><stop offset="1" stop-color="${paint.to}"/>`;
+        this.defs.push(paint.type === 'radial'
+            ? `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${g.cx}" cy="${g.cy}" r="${g.r}">${stops}</radialGradient>`
+            : `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${g.x1}" y1="${g.y1}" x2="${g.x2}" y2="${g.y2}">${stops}</linearGradient>`);
+        return `url(#${id})`;
+    }
+
+    path(d, paint, evenodd = false) {
+        if (!d) return;
+        const rule = evenodd ? ' fill-rule="evenodd"' : '';
+        this.nodes.push(`<path d="${d}" fill="${this.resolve(paint)}"${rule}/>`);
+    }
+
+    image(asset, x, y, w, h) {
+        this.nodes.push(`<image href="${escapeXml(asset.src)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`);
+    }
+
+    text(value, x, y, { size, color }) {
+        this.nodes.push(`<text x="${x}" y="${y}" fill="${color}" font-family='${FONT_FAMILY}' font-size="${size}" font-weight="700" text-anchor="middle" dominant-baseline="central">${escapeXml(value)}</text>`);
+    }
+
+    toString() {
+        const w = Math.round(this.width * this.scale);
+        const h = Math.round(this.height * this.scale);
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${this.width} ${this.height}">`
+            + `<defs>${this.defs.join('')}</defs>${this.nodes.join('')}</svg>`;
+    }
+}
 
 const QRGenerator = {
-    canvas: null,
-    qrCodeInstance: null,
     currentLogo: null,
     lastState: null,
 
@@ -43,49 +181,66 @@ const QRGenerator = {
         return /^[0-9a-fA-F]*$/.test(hex) && [0, 1, 2, 4, 5].includes(hex.length);
     },
 
-    // Calculate color contrast ratio (WCAG standard)
+    luminance(color) {
+        const normalized = this.parseColor(color) || '#000000';
+        const rgb = parseInt(normalized.slice(1), 16);
+        const [r, g, b] = [(rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff].map((c) => {
+            const v = c / 255;
+            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    },
+
+    // WCAG contrast ratio
     getContrast(color1, color2) {
-        const getLuminance = (hex) => {
-            const normalized = this.parseColor(hex) || '#000000';
-            const rgb = parseInt(normalized.slice(1), 16);
-            const r = (rgb >> 16) & 0xff;
-            const g = (rgb >> 8) & 0xff;
-            const b = (rgb >> 0) & 0xff;
+        const lum1 = this.luminance(color1);
+        const lum2 = this.luminance(color2);
+        return (Math.max(lum1, lum2) + 0.05) / (Math.min(lum1, lum2) + 0.05);
+    },
 
-            const [rs, gs, bs] = [r, g, b].map(c => {
-                c = c / 255;
-                return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-            });
-
-            return 0.2126 * rs + 0.7152 * gs + 0.0722 * bs;
+    // Worst contrast between any foreground colour and the background; inverted = foreground lighter than background.
+    evaluateContrast(style) {
+        const background = style.transparentBg ? '#ffffff' : style.colorLight;
+        const foregrounds = [style.colorDark];
+        if (style.gradientEnabled) foregrounds.push(style.colorGradient);
+        if (style.customEyes) foregrounds.push(style.eyeFrame, style.eyeBall);
+        const bgLum = this.luminance(background);
+        return {
+            ratio: Math.min(...foregrounds.map((c) => this.getContrast(c, background))),
+            inverted: foregrounds.some((c) => this.luminance(c) > bgLum),
         };
-
-        const lum1 = getLuminance(color1);
-        const lum2 = getLuminance(color2);
-        const lighter = Math.max(lum1, lum2);
-        const darker = Math.min(lum1, lum2);
-
-        return (lighter + 0.05) / (darker + 0.05);
     },
 
-    toErrorLevel(correctLevel) {
-        if (correctLevel === 'H' || correctLevel === 2) return 'H';
-        if (correctLevel === 'Q' || correctLevel === 3) return 'Q';
-        if (correctLevel === 'L' || correctLevel === 1) return 'L';
-        return 'M';
+    normalizeStyle(style = {}) {
+        const merged = {
+            ...DEFAULT_STYLE,
+            ...style,
+            center: { ...DEFAULT_STYLE.center, ...style.center },
+            frame: { ...DEFAULT_STYLE.frame, ...style.frame },
+        };
+        merged.colorDark = this.parseColor(merged.colorDark) || '#000000';
+        merged.colorLight = this.parseColor(merged.colorLight) || '#ffffff';
+        merged.colorGradient = this.parseColor(merged.colorGradient) || '#4f46e5';
+        merged.eyeFrame = this.parseColor(merged.eyeFrame) || merged.colorDark;
+        merged.eyeBall = this.parseColor(merged.eyeBall) || merged.colorDark;
+        merged.frame.color = this.parseColor(merged.frame.color) || '#000000';
+        merged.frame.textColor = this.parseColor(merged.frame.textColor) || '#ffffff';
+        if (merged.center.textColor) {
+            merged.center.textColor = this.parseColor(merged.center.textColor) || '#000000';
+        }
+        return merged;
     },
 
-    // qrcodejs 1.0.0 reuses its UTF-8 byte buffer, so CJK + ASCII
-    // (e.g. "我 xx") overflows and shows a false "data too long" alert.
-    buildModel(data, correctLevel) {
+    buildModel(data, errorLevel) {
         if (typeof qrcode !== 'function') {
             throw new Error('QR encoder unavailable');
         }
+        // qrcode-generator defaults to a Latin-1 encoder; UTF-8 keeps Vietnamese/CJK text intact.
         if (qrcode.stringToBytesFuncs?.['UTF-8']) {
             qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
         }
 
-        const qr = qrcode(0, this.toErrorLevel(correctLevel));
+        const qr = qrcode(0, errorLevel);
         qr.addData(String(data), 'Byte');
         qr.make();
 
@@ -97,204 +252,199 @@ const QRGenerator = {
                 modules[row][col] = !!qr.isDark(row, col);
             }
         }
-        return { moduleCount, modules, qr };
+        return { moduleCount, modules };
     },
 
-    finderRole(row, col, moduleCount) {
-        const origins = [
-            [0, 0],
-            [0, moduleCount - 7],
-            [moduleCount - 7, 0],
-        ];
-        for (const [originRow, originCol] of origins) {
-            const dr = row - originRow;
-            const dc = col - originCol;
-            if (dr < 0 || dr > 6 || dc < 0 || dc > 6) continue;
-            if (dr === 0 || dr === 6 || dc === 0 || dc === 6) return 'frame';
-            if (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4) return 'ball';
-            return 'quiet';
+    computeLayout(state, qrSide) {
+        const frameStyle = state.style.frame.style;
+        const bar = frameStyle === 'none' ? 0 : qrSide * 0.17;
+        const pad = frameStyle === 'top' || frameStyle === 'bottom' ? qrSide * 0.045 : 0;
+        const layout = { qrSide, pad, bar, frameStyle, width: qrSide, height: qrSide, qrX: 0, qrY: 0, captionY: 0 };
+
+        if (frameStyle === 'bottom') {
+            Object.assign(layout, { width: qrSide + pad * 2, height: pad + qrSide + bar, qrX: pad, qrY: pad });
+            layout.captionY = pad + qrSide + bar / 2;
+        } else if (frameStyle === 'top') {
+            Object.assign(layout, { width: qrSide + pad * 2, height: bar + qrSide + pad, qrX: pad, qrY: bar });
+            layout.captionY = bar / 2;
+        } else if (frameStyle === 'caption') {
+            layout.height = qrSide + bar * 0.75;
+            layout.captionY = qrSide + bar * 0.3;
         }
-        return 'body';
+        return layout;
     },
 
-    createBodyGradient(ctx, size, options) {
-        if (options.gradientType === 'radial') {
-            const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-            gradient.addColorStop(0, options.colorDark);
-            gradient.addColorStop(1, options.colorGradient);
-            return gradient;
+    // Logo/text sits in a cleared area: modules under it are skipped instead of painted over.
+    computeCenterBox(state, layout, cell) {
+        const { center } = state.style;
+        const qrSide = layout.qrSide;
+        const midX = layout.qrX + qrSide / 2;
+        const midY = layout.qrY + qrSide / 2;
+        const margin = Math.max(cell * 0.6, qrSide * 0.012);
+
+        if (center.type === 'logo' && state.logoAsset) {
+            const { img } = state.logoAsset;
+            const ratio = Math.min(0.25, Math.max(0.1, Number(center.logoSizeRatio) || 0.2));
+            const maxSide = qrSide * ratio;
+            const aspect = (img.naturalWidth || img.width || 1) / (img.naturalHeight || img.height || 1);
+            const w = aspect >= 1 ? maxSide : maxSide * aspect;
+            const h = aspect >= 1 ? maxSide / aspect : maxSide;
+            return {
+                kind: 'logo',
+                content: { x: midX - w / 2, y: midY - h / 2, w, h },
+                clear: { x: midX - w / 2 - margin, y: midY - h / 2 - margin, w: w + margin * 2, h: h + margin * 2 },
+            };
         }
-        const rad = ((Number(options.gradientAngle) || 0) * Math.PI) / 180;
-        const x1 = size / 2 - Math.cos(rad) * size / 2;
-        const y1 = size / 2 - Math.sin(rad) * size / 2;
-        const x2 = size / 2 + Math.cos(rad) * size / 2;
-        const y2 = size / 2 + Math.sin(rad) * size / 2;
-        const gradient = ctx.createLinearGradient(x1, y1, x2, y2);
-        gradient.addColorStop(0, options.colorDark);
-        gradient.addColorStop(1, options.colorGradient);
-        return gradient;
+
+        if (center.type === 'text' && center.text) {
+            const value = center.text.length > 16 ? `${center.text.slice(0, 15)}…` : center.text;
+            const size = fitFontSize(value, qrSide * 0.4, qrSide * 0.06);
+            const w = Math.min(qrSide * 0.44, measureText(value, size) + size * 1.2);
+            const h = size * 1.9;
+            return {
+                kind: 'text',
+                value,
+                size,
+                content: { x: midX - w / 2, y: midY - h / 2, w, h },
+                clear: { x: midX - w / 2 - margin / 2, y: midY - h / 2 - margin / 2, w: w + margin, h: h + margin },
+            };
+        }
+        return null;
     },
 
-    drawStyledQR(canvas, model, options) {
-        const ctx = canvas.getContext('2d');
-        const { moduleCount, modules } = model;
-        const cell = canvas.width / moduleCount;
+    renderScene(painter, state, layout) {
+        const { style, model } = state;
+        const { qrSide, qrX, qrY, width, height, frameStyle } = layout;
+        const cell = qrSide / (model.moduleCount + QUIET_MODULES * 2);
+        const offsetX = qrX + QUIET_MODULES * cell;
+        const offsetY = qrY + QUIET_MODULES * cell;
+        const radius = qrSide * 0.05;
+        const framed = frameStyle === 'top' || frameStyle === 'bottom';
+        const qrArea = roundRectPath(qrX, qrY, qrSide, qrSide, Array(4).fill(framed ? radius * 0.6 : 0));
 
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = options.colorLight;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        if (framed) {
+            painter.path(roundRectPath(0, 0, width, height, Array(4).fill(radius)) + qrArea, style.frame.color, true);
+            if (!style.transparentBg) painter.path(qrArea, style.colorLight);
+        } else if (!style.transparentBg) {
+            painter.path(roundRectPath(0, 0, width, height, [0, 0, 0, 0]), style.colorLight);
+        }
 
-        ctx.save();
-        ctx.beginPath();
-        for (let row = 0; row < moduleCount; row++) {
-            for (let col = 0; col < moduleCount; col++) {
-                if (!modules[row][col]) continue;
-                if (this.finderRole(row, col, moduleCount) !== 'body') continue;
-                ctx.rect(col * cell, row * cell, cell + 0.5, cell + 0.5);
+        const centerBox = this.computeCenterBox(state, layout, cell);
+        const clear = centerBox?.clear;
+        const skip = clear
+            ? (row, col) => {
+                const x = offsetX + col * cell;
+                const y = offsetY + row * cell;
+                return x < clear.x + clear.w && x + cell > clear.x && y < clear.y + clear.h && y + cell > clear.y;
             }
-        }
-        ctx.clip();
-        ctx.fillStyle = options.gradientEnabled
-            ? this.createBodyGradient(ctx, canvas.width, options)
-            : options.colorDark;
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.restore();
+            : null;
 
-        const frameColor = options.customEyes ? options.eyeFrame : options.colorDark;
-        const ballColor = options.customEyes ? options.eyeBall : options.colorDark;
-        for (let row = 0; row < moduleCount; row++) {
-            for (let col = 0; col < moduleCount; col++) {
-                const role = this.finderRole(row, col, moduleCount);
-                if (role === 'frame') {
-                    ctx.fillStyle = frameColor;
-                    ctx.fillRect(col * cell, row * cell, cell + 0.5, cell + 0.5);
-                } else if (role === 'ball') {
-                    ctx.fillStyle = ballColor;
-                    ctx.fillRect(col * cell, row * cell, cell + 0.5, cell + 0.5);
-                }
-            }
+        const box = { x: offsetX, y: offsetY, w: model.moduleCount * cell, h: model.moduleCount * cell };
+        const bodyPaint = style.gradientEnabled
+            ? { type: style.gradientType, from: style.colorDark, to: style.colorGradient, angle: style.gradientAngle, box }
+            : style.colorDark;
+
+        painter.path(buildBodyPath(model, { cell, offsetX, offsetY, shape: style.bodyShape, skip }), bodyPaint);
+        const eyes = buildEyePaths(model, {
+            cell,
+            offsetX,
+            offsetY,
+            frameShape: style.eyeFrameShape,
+            ballShape: style.eyeBallShape,
+        });
+        painter.path(eyes.frame, style.customEyes ? style.eyeFrame : bodyPaint, true);
+        painter.path(eyes.ball, style.customEyes ? style.eyeBall : bodyPaint);
+
+        if (centerBox?.kind === 'logo') {
+            const { x, y, w, h } = centerBox.content;
+            painter.image(state.logoAsset, x, y, w, h);
+        } else if (centerBox?.kind === 'text') {
+            const { x, y, w, h } = centerBox.content;
+            painter.text(centerBox.value, x + w / 2, y + h / 2, {
+                size: centerBox.size,
+                color: style.center.textColor || style.colorDark,
+            });
+        }
+
+        const caption = (style.frame.text || '').trim();
+        if (frameStyle !== 'none' && caption) {
+            const maxSize = layout.bar * (frameStyle === 'caption' ? 0.42 : 0.46);
+            const size = fitFontSize(caption, qrSide * 0.9, maxSize);
+            painter.text(caption, width / 2, layout.captionY, {
+                size,
+                color: frameStyle === 'caption' ? style.frame.color : style.frame.textColor,
+            });
         }
     },
 
-    async generate(data, options = {}) {
+    renderCanvas(qrSide, canvas = document.createElement('canvas')) {
+        const layout = this.computeLayout(this.lastState, qrSide);
+        const painter = new CanvasPainter(canvas, layout.width, layout.height, 1);
+        this.renderScene(painter, this.lastState, layout);
+        return canvas;
+    },
+
+    renderSVG(qrSide) {
+        const layout = this.computeLayout(this.lastState, 1000);
+        const painter = new SvgPainter(layout.width, layout.height, qrSide / 1000);
+        this.renderScene(painter, this.lastState, layout);
+        return painter.toString();
+    },
+
+    async generate(data, rawStyle = {}) {
         const qrContainer = document.getElementById('qrcode');
-        if (!qrContainer) return;
-
-        qrContainer.innerHTML = '';
+        if (!qrContainer) return null;
 
         if (!data) {
             alert(LanguageManager.translate('alert_please_fill'));
-            return;
+            return null;
         }
 
-        console.log('QR Data:', data);
-        console.log('Data type:', typeof data);
-        console.log('Data length:', data.length);
-
-        const {
-            colorDark = '#000000',
-            colorLight = '#ffffff',
-            colorGradient = '#4f46e5',
-            gradientEnabled = false,
-            gradientType = 'linear',
-            gradientAngle = 0,
-            customEyes = false,
-            eyeFrame = '#000000',
-            eyeBall = '#000000',
-            hasLogo = false,
-            hasText = false,
-            logoSizeRatio = 0.2,
-            logoRemoveBg = false,
-            correctLevel = 'M',
-            size = 300,
-        } = options;
-
-        const safeColorDark = this.parseColor(colorDark) || '#000000';
-        const safeColorLight = this.parseColor(colorLight) || '#ffffff';
-        const safeGradient = this.parseColor(colorGradient) || '#4f46e5';
-        const safeEyeFrame = this.parseColor(eyeFrame) || safeColorDark;
-        const safeEyeBall = this.parseColor(eyeBall) || safeColorDark;
-        const renderOptions = {
-            colorDark: safeColorDark,
-            colorLight: safeColorLight,
-            colorGradient: safeGradient,
-            gradientEnabled,
-            gradientType,
-            gradientAngle,
-            customEyes,
-            eyeFrame: safeEyeFrame,
-            eyeBall: safeEyeBall,
-        };
-
-        const contrast = this.getContrast(safeColorDark, safeColorLight);
-        console.log('Color contrast ratio:', contrast.toFixed(2));
-
-        if (contrast < 4.5) {
-            console.warn('⚠️ Low contrast! May affect scanability. Recommended: 4.5+');
-        }
+        const style = this.normalizeStyle(rawStyle);
+        const hasCenter = (style.center.type === 'logo' && style.center.logoUrl)
+            || (style.center.type === 'text' && style.center.text);
 
         try {
-            const model = this.buildModel(data, (hasLogo || hasText) ? 'H' : correctLevel);
-            const canvas = document.createElement('canvas');
-            canvas.width = size;
-            canvas.height = size;
-            canvas.setAttribute('aria-hidden', 'true');
-            qrContainer.appendChild(canvas);
-
-            this.qrCodeInstance = model.qr;
-            this.drawStyledQR(canvas, model, renderOptions);
-            this.lastState = {
-                ...renderOptions,
-                moduleCount: model.moduleCount,
-                modules: model.modules,
-                size: canvas.width,
-                logo: null,
-                text: null,
-            };
-
-            if (hasLogo || hasText) {
-                await this.addCustomizations(canvas, {
-                    hasLogo,
-                    hasText,
-                    logoSizeRatio,
-                    logoRemoveBg,
-                });
+            let logoAsset = null;
+            if (style.center.type === 'logo' && style.center.logoUrl) {
+                try {
+                    logoAsset = { img: await this.loadImageFromUrl(style.center.logoUrl), src: style.center.logoUrl };
+                } catch (error) {
+                    console.error('Failed to load logo:', error);
+                    alert(LanguageManager.translate('alert_logo_load_failed'));
+                }
             }
 
+            this.lastState = {
+                model: this.buildModel(data, hasCenter ? 'H' : 'M'),
+                style,
+                logoAsset,
+            };
+
+            const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+            const canvas = this.renderCanvas(PREVIEW_SIZE * scale);
             this.syncPreviewImage(qrContainer, canvas);
-            document.getElementById('downloadSection').classList.remove('hidden');
+            qrContainer.classList.toggle('is-transparent', style.transparentBg);
+            document.getElementById('downloadSection')?.classList.remove('hidden');
+            return { contrast: this.evaluateContrast(style), data };
         } catch (error) {
             const message = String(error?.message || '');
             const tooLong = /overflow|too long|code length/i.test(message);
             alert(LanguageManager.translate(tooLong ? 'alert_data_too_long' : 'alert_qr_failed'));
             console.error(error);
+            return null;
         }
     },
 
     syncPreviewImage(qrContainer, canvas) {
-        const dataUrl = canvas.toDataURL('image/png');
+        qrContainer.querySelector('.qr-placeholder')?.remove();
         let img = qrContainer.querySelector('img');
         if (!img) {
             img = document.createElement('img');
             img.alt = 'QR code';
             qrContainer.appendChild(img);
         }
-        canvas.style.display = 'none';
-        img.style.display = 'block';
-        img.src = dataUrl;
-    },
-
-    loadImageFromFile(file) {
-        return new Promise((resolve, reject) => {
-            const img = new Image();
-            const url = URL.createObjectURL(file);
-            img.onload = () => resolve({ img, url });
-            img.onerror = () => {
-                URL.revokeObjectURL(url);
-                reject(new Error('Failed to load image'));
-            };
-            img.src = url;
-        });
+        img.src = canvas.toDataURL('image/png');
     },
 
     loadImageFromUrl(url) {
@@ -416,254 +566,44 @@ const QRGenerator = {
 
     getActiveLogoUrl(removeBg) {
         if (!this.currentLogo) return null;
-        const useProcessed = typeof removeBg === 'boolean'
-            ? removeBg
-            : !!document.getElementById('logoRemoveBg')?.checked;
-        return useProcessed ? this.currentLogo.processedUrl : this.currentLogo.url;
+        return removeBg ? this.currentLogo.processedUrl : this.currentLogo.url;
     },
 
-    // Fit logo inside a square area, preserving aspect ratio (no crop/stretch)
-    getFittedLogoRect(canvasSize, imgWidth, imgHeight, maxRatio = 0.20) {
-        const clampedRatio = Math.min(0.25, Math.max(0.10, Number(maxRatio) || 0.20));
-        const maxSide = canvasSize * clampedRatio;
-        const srcW = imgWidth || 1;
-        const srcH = imgHeight || 1;
-        const aspect = srcW / srcH;
-        let drawW;
-        let drawH;
-
-        if (aspect >= 1) {
-            drawW = maxSide;
-            drawH = maxSide / aspect;
-        } else {
-            drawH = maxSide;
-            drawW = maxSide * aspect;
-        }
-
-        return {
-            x: (canvasSize - drawW) / 2,
-            y: (canvasSize - drawH) / 2,
-            width: drawW,
-            height: drawH,
-            padding: Math.max(8, Math.round(maxSide * 0.12)),
-        };
+    saveFile(href, filename, revoke = false) {
+        const a = document.createElement('a');
+        a.href = href;
+        a.download = filename;
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            a.remove();
+            if (revoke) URL.revokeObjectURL(href);
+        }, 100);
     },
 
-    drawFittedLogo(ctx, canvas, logo, maxRatio = 0.20) {
-        const srcW = logo.naturalWidth || logo.width;
-        const srcH = logo.naturalHeight || logo.height;
-        const rect = this.getFittedLogoRect(canvas.width, srcW, srcH, maxRatio);
-        const padX = rect.x - rect.padding;
-        const padY = rect.y - rect.padding;
-        const padW = rect.width + rect.padding * 2;
-        const padH = rect.height + rect.padding * 2;
-        const radius = Math.min(8, rect.padding);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#e5e7eb';
-        ctx.lineWidth = 2;
-
-        if (typeof ctx.roundRect === 'function') {
-            ctx.beginPath();
-            ctx.roundRect(padX, padY, padW, padH, radius);
-            ctx.fill();
-            ctx.stroke();
-        } else {
-            ctx.fillRect(padX, padY, padW, padH);
-            ctx.strokeRect(padX, padY, padW, padH);
-        }
-
-        ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(logo, rect.x, rect.y, rect.width, rect.height);
-
-        return {
-            x: rect.x,
-            y: rect.y,
-            width: rect.width,
-            height: rect.height,
-            padX,
-            padY,
-            padW,
-            padH,
-            radius,
-        };
-    },
-
-    async addCustomizations(canvas, options) {
-        const ctx = canvas.getContext('2d');
-        const centerOption = document.querySelector('input[name="centerOption"]:checked')?.value;
-        const centerText = document.getElementById('centerText')?.value;
-        const textColor = this.parseColor(document.getElementById('centerTextColor')?.value) || '#000000';
-        const logoUrl = this.getActiveLogoUrl(options.logoRemoveBg);
-
-        if (centerOption === 'logo' && options.hasLogo && logoUrl) {
-            try {
-                const logo = await this.loadImageFromUrl(logoUrl);
-                const layout = this.drawFittedLogo(ctx, canvas, logo, options.logoSizeRatio);
-                if (this.lastState) {
-                    this.lastState.logo = { dataUrl: logoUrl, ...layout };
-                }
-                console.log('✓ Logo added (aspect ratio preserved)');
-            } catch (error) {
-                console.error('Failed to load logo:', error);
-                alert(LanguageManager.translate('alert_logo_load_failed'));
-            }
-        } else if (centerOption === 'text' && centerText) {
-            const box = canvas.width * 0.18;
-            const x = (canvas.width - box) / 2;
-            const y = (canvas.height - box) / 2;
-            const padding = 10;
-
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(x - padding, y - padding, box + padding * 2, box + padding * 2);
-            ctx.strokeStyle = '#e5e7eb';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(x - padding, y - padding, box + padding * 2, box + padding * 2);
-
-            ctx.fillStyle = textColor || '#000000';
-            ctx.font = 'bold 16px Arial';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-
-            const maxLength = 10;
-            const displayText = centerText.length > maxLength ? `${centerText.substring(0, maxLength)}...` : centerText;
-            ctx.fillText(displayText, canvas.width / 2, canvas.height / 2);
-
-            if (this.lastState) {
-                this.lastState.text = {
-                    value: displayText,
-                    color: textColor,
-                    x: x - padding,
-                    y: y - padding,
-                    width: box + padding * 2,
-                    height: box + padding * 2,
-                };
-            }
-            console.log('✓ Text added - size: 18%');
-        }
-    },
-
-    download(format = 'png') {
-        const img = document.querySelector('#qrcode img');
-
-        if (!img) return;
+    async download(format = 'png', resolution = 1024) {
+        if (!this.lastState) return;
+        const size = Math.min(4096, Math.max(128, Number(resolution) || 1024));
 
         if (format === 'png') {
-            const a = document.createElement('a');
-            a.href = img.src;
-            a.download = 'qrcode.png';
-            a.style.display = 'none';
-            document.body.appendChild(a);
-            a.click();
-
-            setTimeout(() => {
-                document.body.removeChild(a);
-            }, 100);
+            const canvas = this.renderCanvas(size);
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+            if (blob) this.saveFile(URL.createObjectURL(blob), `qrcode-${size}.png`, true);
         } else if (format === 'svg') {
-            const svgData = this.buildSVG();
-            if (!svgData) return;
-            const blob = new Blob([svgData], { type: 'image/svg+xml' });
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'qrcode.svg';
-            a.style.display = 'none';
-            document.body.appendChild(a);
-            a.click();
-
-            setTimeout(() => {
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
-            }, 100);
+            const blob = new Blob([this.renderSVG(size)], { type: 'image/svg+xml' });
+            this.saveFile(URL.createObjectURL(blob), 'qrcode.svg', true);
         } else if (format === 'pdf') {
             const { jsPDF } = window.jspdf;
-            const pdf = new jsPDF({
-                orientation: 'portrait',
-                unit: 'mm',
-                format: 'a4',
-            });
-
-            const imgData = img.src;
+            const canvas = this.renderCanvas(Math.max(size, 1024));
+            const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
             const pageWidth = pdf.internal.pageSize.getWidth();
-            const imgWidth = 80;
-            const imgHeight = 80;
-            const x = (pageWidth - imgWidth) / 2;
-            const y = 20;
-
-            pdf.addImage(imgData, 'PNG', x, y, imgWidth, imgHeight);
+            const imgWidth = 100;
+            const imgHeight = imgWidth * (canvas.height / canvas.width);
+            pdf.addImage(canvas.toDataURL('image/png'), 'PNG', (pageWidth - imgWidth) / 2, 20, imgWidth, imgHeight);
             pdf.save('qrcode.pdf');
         }
     },
-
-    svgEscape(value) {
-        return String(value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;');
-    },
-
-    buildSVG() {
-        const state = this.lastState;
-        if (!state) return null;
-
-        const { size, moduleCount, modules } = state;
-        const cell = size / moduleCount;
-        const bodyFill = state.gradientEnabled ? 'url(#qrBody)' : state.colorDark;
-        const frameColor = state.customEyes ? state.eyeFrame : state.colorDark;
-        const ballColor = state.customEyes ? state.eyeBall : state.colorDark;
-        const angle = ((Number(state.gradientAngle) || 0) * Math.PI) / 180;
-        const gx1 = 50 - Math.cos(angle) * 50;
-        const gy1 = 50 - Math.sin(angle) * 50;
-        const gx2 = 50 + Math.cos(angle) * 50;
-        const gy2 = 50 + Math.sin(angle) * 50;
-
-        let defs = '';
-        if (state.gradientEnabled) {
-            if (state.gradientType === 'radial') {
-                defs += `<radialGradient id="qrBody" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="${state.colorDark}"/><stop offset="100%" stop-color="${state.colorGradient}"/></radialGradient>`;
-            } else {
-                defs += `<linearGradient id="qrBody" x1="${gx1}%" y1="${gy1}%" x2="${gx2}%" y2="${gy2}%"><stop offset="0%" stop-color="${state.colorDark}"/><stop offset="100%" stop-color="${state.colorGradient}"/></linearGradient>`;
-            }
-        }
-
-        let body = '';
-        let eyes = '';
-        for (let row = 0; row < moduleCount; row++) {
-            for (let col = 0; col < moduleCount; col++) {
-                if (!modules[row][col]) continue;
-                const role = this.finderRole(row, col, moduleCount);
-                const x = col * cell;
-                const y = row * cell;
-                if (role === 'body') {
-                    body += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}"/>`;
-                } else if (role === 'frame') {
-                    eyes += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${frameColor}"/>`;
-                } else if (role === 'ball') {
-                    eyes += `<rect x="${x}" y="${y}" width="${cell}" height="${cell}" fill="${ballColor}"/>`;
-                }
-            }
-        }
-
-        let overlay = '';
-        if (state.logo) {
-            const logo = state.logo;
-            overlay += `<rect x="${logo.padX}" y="${logo.padY}" width="${logo.padW}" height="${logo.padH}" rx="${logo.radius}" fill="#ffffff" stroke="#e5e7eb" stroke-width="2"/>`;
-            overlay += `<image href="${logo.dataUrl}" x="${logo.x}" y="${logo.y}" width="${logo.width}" height="${logo.height}" preserveAspectRatio="xMidYMid meet"/>`;
-        } else if (state.text) {
-            const text = state.text;
-            overlay += `<rect x="${text.x}" y="${text.y}" width="${text.width}" height="${text.height}" fill="#ffffff" stroke="#e5e7eb" stroke-width="2"/>`;
-            overlay += `<text x="${size / 2}" y="${size / 2}" text-anchor="middle" dominant-baseline="middle" font-family="Arial" font-weight="bold" font-size="16" fill="${text.color}">${this.svgEscape(text.value)}</text>`;
-        }
-
-        return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`
-            + `<defs>${defs}</defs>`
-            + `<rect width="100%" height="100%" fill="${state.colorLight}"/>`
-            + `<g fill="${bodyFill}">${body}</g>`
-            + eyes
-            + overlay
-            + '</svg>';
-    },
 };
 
-export { QRGenerator };
+export { QRGenerator, DEFAULT_STYLE };

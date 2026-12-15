@@ -3,82 +3,91 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Free QR Code Generator - Create QR codes for URLs, social media, WiFi, and more with custom logos and text">
+    <meta name="description" content="Free QR Code Generator - Create QR codes for URLs, VietQR bank transfers, vCards, WiFi and more with custom shapes, logos, frames and templates">
     <title>QR Code Generator</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/simple-icons@v11/icons/simpleicons.min.css">
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="./css/style.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
-<body class="min-h-screen py-8 px-4">
-    <div class="max-w-5xl mx-auto">
+<body class="min-h-screen py-6 md:py-10 px-4">
+    <div class="max-w-6xl mx-auto">
         <!-- Header -->
-        <div class="text-center mb-8 relative pt-12 md:pt-0">
-            <div class="absolute top-0 right-0 flex items-center gap-2 header-buttons">
-                <!-- Language Toggle -->
-                <button onclick="toggleLanguage()" class="flex items-center gap-1 md:gap-2 px-2 md:px-3 py-1.5 md:py-2 rounded-lg bg-white dark:bg-gray-800 card-bg border-2 border-gray-200 hover:border-indigo-500 transition-all shadow-sm">
-                    <span class="text-base md:text-lg">🌐</span>
-                    <span id="langText" class="text-xs md:text-sm font-medium text-gray-700 dark:text-gray-300">VI</span>
+        <header class="flex items-center justify-between gap-4 mb-6 md:mb-8">
+            <div class="min-w-0">
+                <h1 class="text-2xl md:text-4xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent">QR Code Generator <span class="text-sm md:text-base align-middle font-semibold text-indigo-400">v3.0</span></h1>
+                <p class="text-sm md:text-base text-gray-600 dark:text-gray-400 mt-1" data-i18n="subtitle"></p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 header-buttons">
+                <a href="https://github.com/j2teamnnl/qr-code-generator" target="_blank" rel="noopener" class="icon-btn hidden sm:inline-flex" title="GitHub">
+                    <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+                </a>
+                <button type="button" onclick="toggleLanguage()" class="icon-btn" aria-label="Language">
+                    <span aria-hidden="true">🌐</span>
+                    <span id="langText" class="text-xs md:text-sm font-semibold">VI</span>
                 </button>
-                
-                <!-- Dark Mode Toggle -->
-                <button onclick="toggleDarkMode()" class="p-1.5 md:p-2 rounded-lg bg-white dark:bg-gray-800 card-bg border-2 border-gray-200 hover:border-indigo-500 transition-all shadow-sm">
-                    <span id="darkModeIcon" class="text-lg md:text-xl">🌙</span>
+                <button type="button" onclick="toggleDarkMode()" class="icon-btn" aria-label="Theme">
+                    <span id="darkModeIcon">🌙</span>
                 </button>
             </div>
-            
-            <h1 class="text-3xl md:text-5xl font-bold bg-gradient-to-r from-indigo-600 to-purple-600 bg-clip-text text-transparent mb-3">QR Code Generator v2.2.0</h1>
-            <p class="text-gray-600 dark:text-gray-400" data-i18n="subtitle"></p>
-            <a href="https://github.com/j2teamnnl/qr-code-generator" target="_blank" class="inline-flex items-center gap-2 mt-3 text-sm text-gray-500 hover:text-indigo-600 transition">
-                <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-                Star on GitHub
-            </a>
-        </div>
+        </header>
 
-        <!-- Main Card -->
-        <div class="bg-white dark:bg-gray-800 card-bg rounded-2xl shadow-xl border border-gray-100 p-4 md:p-8">
-            <!-- Tab Navigation -->
-            <div class="flex border-b border-gray-200 dark:border-gray-700 mb-6">
-                <button class="tab active flex-1 text-center py-3 px-4 font-medium text-gray-700 dark:text-gray-300" data-tab="data-input" onclick="switchTab('data-input')">
-                    <span data-i18n="tab_data_input">Nhập dữ liệu</span>
-                </button>
-                <button class="tab flex-1 text-center py-3 px-4 font-medium text-gray-700 dark:text-gray-300" data-tab="customize" onclick="switchTab('customize')">
-                    <span data-i18n="tab_customize">Tùy chỉnh</span>
-                </button>
-            </div>
+        <div class="app-grid">
+            <!-- Editor -->
+            <main class="card-bg rounded-2xl shadow-xl border p-4 md:p-6 min-w-0">
+                <div class="flex border-b border-gray-200 dark:border-gray-700 mb-5" role="tablist">
+                    <button type="button" class="tab active flex-1 text-center py-3 px-2 font-semibold" data-tab="data-input" onclick="switchTab('data-input')">
+                        <span class="step-badge">1</span><span data-i18n="tab_data_input">Nhập dữ liệu</span>
+                    </button>
+                    <button type="button" class="tab flex-1 text-center py-3 px-2 font-semibold" data-tab="customize" onclick="switchTab('customize')">
+                        <span class="step-badge">2</span><span data-i18n="tab_customize">Thiết kế</span>
+                    </button>
+                </div>
 
-            <!-- Tab Content: Data Input -->
-            <div id="tab-data-input" class="tab-content">
-                <!-- Data Type Selection -->
-                <div>
-                    <h2 class="text-xl md:text-2xl font-bold text-gray-800 dark:text-gray-100 mb-4 md:mb-6" data-i18n="select_data_type"></h2>
-                    
-                    <!-- Data Type Grid -->
-                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 mb-6" id="dataTypeGrid">
-                        <!-- Data type cards will be rendered here by JS -->
+                <!-- Tab: Data -->
+                <section id="tab-data-input" class="tab-content">
+                    <h2 class="section-title" data-i18n="select_data_type"></h2>
+                    <div class="type-grid mb-5" id="dataTypeGrid"></div>
+                    <div id="inputFields" class="space-y-4 mb-4"></div>
+                    <div id="shortLinkWarning" class="notice notice-warn hidden" role="status"></div>
+
+                    <div id="campaignSection" class="hidden mt-5 rounded-xl p-4 border border-gray-200 dark:border-gray-600">
+                        <label class="flex items-start gap-3 cursor-pointer">
+                            <input type="checkbox" id="enableCampaign" class="mt-1 w-4 h-4 text-indigo-600 rounded">
+                            <span>
+                                <span class="text-sm font-semibold text-gray-800 dark:text-gray-100">📊 <span data-i18n="campaign_title">Google Campaign Tracking</span></span>
+                                <span class="block text-xs text-gray-600 dark:text-gray-400 mt-1" data-i18n="campaign_desc"></span>
+                            </span>
+                        </label>
+                        <div id="campaignFields" class="grid sm:grid-cols-3 gap-3 mt-4 hidden">
+                            <input type="text" id="utmSource" placeholder="utm_source" class="field">
+                            <input type="text" id="utmMedium" placeholder="utm_medium" class="field">
+                            <input type="text" id="utmCampaign" placeholder="utm_campaign" class="field">
+                        </div>
                     </div>
 
-                    <!-- Input Fields Container -->
-                    <div id="inputFields" class="space-y-4 mb-6"></div>
-                </div>
-            </div>
+                    <button type="button" class="btn-primary w-full mt-6" onclick="switchTab('customize')">
+                        <span data-i18n="next_design">Tiếp tục thiết kế</span> →
+                    </button>
+                </section>
 
-            <!-- Tab Content: Customize -->
-            <div id="tab-customize" class="tab-content hidden">
-                <h2 class="text-xl md:text-2xl font-bold text-gray-800 dark:text-gray-100 mb-4 md:mb-6" data-i18n="customize_qr"></h2>
-                
-                <div class="space-y-6">
-                    <!-- QR Style & Colors -->
-                    <div class="space-y-6">
-                        <div class="card-bg rounded-xl p-4 md:p-6 border border-gray-200">
-                            <p class="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-4 flex items-center gap-2">
-                                <span>🎨</span>
-                                <span data-i18n="qr_colors">Màu sắc QR Code:</span>
-                            </p>
-                            
-                            <div class="flex flex-wrap gap-2 mb-4">
+                <!-- Tab: Design -->
+                <section id="tab-customize" class="tab-content hidden space-y-3">
+                    <!-- Templates -->
+                    <details class="panel" open>
+                        <summary><span>✨</span><span data-i18n="section_templates">Mẫu có sẵn</span></summary>
+                        <div class="panel-body">
+                            <p class="hint mb-3" data-i18n="templates_hint"></p>
+                            <div id="presetGrid" class="preset-grid"></div>
+                        </div>
+                    </details>
+
+                    <!-- Colors -->
+                    <details class="panel">
+                        <summary><span>🎨</span><span data-i18n="qr_colors">Màu sắc</span></summary>
+                        <div class="panel-body space-y-4">
+                            <div class="flex flex-wrap gap-2">
                                 <label class="mode-chip">
                                     <input type="radio" name="colorMode" value="solid" class="sr-only" checked>
                                     <span data-i18n="color_mode_solid">Một màu</span>
@@ -89,37 +98,42 @@
                                 </label>
                             </div>
 
-                            <div class="grid md:grid-cols-2 gap-4 mb-4">
+                            <div class="grid sm:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="text-xs text-gray-600 dark:text-gray-400 font-medium mb-2 block" data-i18n="qr_color"></label>
+                                    <label class="field-label" data-i18n="qr_color"></label>
                                     <div class="color-input-row">
                                         <input type="color" id="qrColorDark" value="#000000" class="color-swatch" data-hex-input="qrColorDarkHex" aria-label="QR color">
-                                        <input type="text" id="qrColorDarkHex" value="#000000" class="color-hex-input input-bg focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" data-color-picker="qrColorDark" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder" aria-describedby="qrColorDarkError">
+                                        <input type="text" id="qrColorDarkHex" value="#000000" class="color-hex-input input-bg" data-color-picker="qrColorDark" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder">
                                     </div>
                                     <p id="qrColorDarkError" class="color-hex-error hidden" data-i18n="color_hex_invalid"></p>
                                 </div>
                                 <div>
-                                    <label class="text-xs text-gray-600 dark:text-gray-400 font-medium mb-2 block" data-i18n="bg_color"></label>
+                                    <label class="field-label" data-i18n="bg_color"></label>
                                     <div class="color-input-row">
                                         <input type="color" id="qrColorLight" value="#ffffff" class="color-swatch" data-hex-input="qrColorLightHex" aria-label="Background color">
-                                        <input type="text" id="qrColorLightHex" value="#ffffff" class="color-hex-input input-bg focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" data-color-picker="qrColorLight" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder" aria-describedby="qrColorLightError">
+                                        <input type="text" id="qrColorLightHex" value="#ffffff" class="color-hex-input input-bg" data-color-picker="qrColorLight" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder">
                                     </div>
                                     <p id="qrColorLightError" class="color-hex-error hidden" data-i18n="color_hex_invalid"></p>
                                 </div>
                             </div>
 
-                            <div id="gradientControls" class="hidden space-y-4 mb-4">
+                            <label class="flex items-center gap-3 cursor-pointer">
+                                <input type="checkbox" id="transparentBg" class="w-4 h-4 text-indigo-600 rounded">
+                                <span class="text-sm font-medium" data-i18n="transparent_bg">Nền trong suốt (PNG/SVG)</span>
+                            </label>
+
+                            <div id="gradientControls" class="hidden space-y-4">
                                 <div>
-                                    <label class="text-xs text-gray-600 dark:text-gray-400 font-medium mb-2 block" data-i18n="gradient_color">Màu thứ hai:</label>
+                                    <label class="field-label" data-i18n="gradient_color">Màu thứ hai:</label>
                                     <div class="color-input-row">
                                         <input type="color" id="qrColorGradient" value="#4f46e5" class="color-swatch" data-hex-input="qrColorGradientHex" aria-label="Gradient color">
-                                        <input type="text" id="qrColorGradientHex" value="#4f46e5" class="color-hex-input input-bg focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" data-color-picker="qrColorGradient" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder" aria-describedby="qrColorGradientError">
+                                        <input type="text" id="qrColorGradientHex" value="#4f46e5" class="color-hex-input input-bg" data-color-picker="qrColorGradient" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder">
                                     </div>
                                     <p id="qrColorGradientError" class="color-hex-error hidden" data-i18n="color_hex_invalid"></p>
                                 </div>
-                                <div class="grid md:grid-cols-2 gap-4">
+                                <div class="grid sm:grid-cols-2 gap-4">
                                     <div>
-                                        <label class="text-xs text-gray-600 dark:text-gray-400 font-medium mb-2 block" data-i18n="gradient_type">Kiểu gradient:</label>
+                                        <label class="field-label" data-i18n="gradient_type">Kiểu gradient:</label>
                                         <div class="flex flex-wrap gap-2">
                                             <label class="mode-chip">
                                                 <input type="radio" name="gradientType" value="linear" class="sr-only" checked>
@@ -132,8 +146,8 @@
                                         </div>
                                     </div>
                                     <div id="gradientAngleWrap">
-                                        <label class="text-xs text-gray-600 dark:text-gray-400 font-medium mb-2 block" for="gradientAngle" data-i18n="gradient_direction">Hướng:</label>
-                                        <select id="gradientAngle" class="w-full px-4 py-3 border-2 input-bg rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200">
+                                        <label class="field-label" for="gradientAngle" data-i18n="gradient_direction">Hướng:</label>
+                                        <select id="gradientAngle" class="field">
                                             <option value="0" data-i18n="dir_0">Trái → Phải</option>
                                             <option value="45" data-i18n="dir_45">Chéo xuống</option>
                                             <option value="90" data-i18n="dir_90">Trên → Dưới</option>
@@ -145,166 +159,192 @@
                                 </div>
                             </div>
 
-                            <label class="flex items-center gap-3 mb-3 cursor-pointer">
+                            <label class="flex items-center gap-3 cursor-pointer">
                                 <input type="checkbox" id="customEyeColor" class="w-4 h-4 text-indigo-600 rounded">
-                                <span class="text-sm font-medium text-gray-700 dark:text-gray-300" data-i18n="custom_eye_color">Màu mắt QR riêng</span>
+                                <span class="text-sm font-medium" data-i18n="custom_eye_color">Màu mắt QR riêng</span>
                             </label>
-                            <div id="eyeColorControls" class="hidden mb-4">
-                                <div class="grid md:grid-cols-2 gap-4">
+                            <div id="eyeColorControls" class="hidden grid sm:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="text-xs text-gray-600 dark:text-gray-400 font-medium mb-2 block" data-i18n="eye_frame_color">Khung mắt (ngoài):</label>
+                                    <label class="field-label" data-i18n="eye_frame_color">Khung mắt (ngoài):</label>
                                     <div class="color-input-row">
                                         <input type="color" id="eyeFrameColor" value="#000000" class="color-swatch" data-hex-input="eyeFrameColorHex" aria-label="Eye frame color">
-                                        <input type="text" id="eyeFrameColorHex" value="#000000" class="color-hex-input input-bg focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" data-color-picker="eyeFrameColor" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder" aria-describedby="eyeFrameColorError">
+                                        <input type="text" id="eyeFrameColorHex" value="#000000" class="color-hex-input input-bg" data-color-picker="eyeFrameColor" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder">
                                     </div>
                                     <p id="eyeFrameColorError" class="color-hex-error hidden" data-i18n="color_hex_invalid"></p>
                                 </div>
                                 <div>
-                                    <label class="text-xs text-gray-600 dark:text-gray-400 font-medium mb-2 block" data-i18n="eye_ball_color">Tâm mắt (trong):</label>
+                                    <label class="field-label" data-i18n="eye_ball_color">Tâm mắt (trong):</label>
                                     <div class="color-input-row">
                                         <input type="color" id="eyeBallColor" value="#000000" class="color-swatch" data-hex-input="eyeBallColorHex" aria-label="Eye ball color">
-                                        <input type="text" id="eyeBallColorHex" value="#000000" class="color-hex-input input-bg focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" data-color-picker="eyeBallColor" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder" aria-describedby="eyeBallColorError">
+                                        <input type="text" id="eyeBallColorHex" value="#000000" class="color-hex-input input-bg" data-color-picker="eyeBallColor" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder">
                                     </div>
                                     <p id="eyeBallColorError" class="color-hex-error hidden" data-i18n="color_hex_invalid"></p>
                                 </div>
-                                </div>
-                            </div>
-                            <p class="text-xs text-gray-500 dark:text-gray-400 mt-2" data-i18n="color_warning"></p>
-                        </div>
-
-                        <!-- QR Size -->
-                        <div class="card-bg rounded-xl p-4 md:p-6 border border-gray-200">
-                            <p class="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-4 flex items-center gap-2">
-                                <span>📏</span>
-                                <span data-i18n="qr_size"></span>
-                            </p>
-                            
-                            <div class="space-y-3">
-                                <label class="text-xs text-gray-600 dark:text-gray-400 font-medium mb-2 block" data-i18n="qr_size_input"></label>
-                                <div class="flex items-center gap-3">
-                                    <input type="number" id="qrSize" min="100" max="1000" value="300" class="flex-1 px-4 py-3 border-2 border-gray-200 dark:border-gray-600 rounded-xl focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all input-bg">
-                                    <span class="text-sm text-gray-500 dark:text-gray-400">px</span>
-                                </div>
-                                <p class="text-xs text-gray-500 dark:text-gray-400" data-i18n="qr_size_hint"></p>
                             </div>
                         </div>
+                    </details>
 
-                        <!-- Center Customization -->
-                        <div class="card-bg rounded-xl p-4 md:p-6 border border-gray-200">
-                            <p class="text-sm font-semibold text-gray-800 dark:text-gray-100 mb-4" data-i18n="customize_center"></p>
-                            
-                            <div class="space-y-3">
-                                <label class="flex items-center p-3 rounded-lg border-2 border-gray-200 dark:border-gray-600 cursor-pointer hover:border-indigo-500 transition-all">
-                                    <input type="radio" name="centerOption" value="logo" class="mr-3 w-4 h-4 text-indigo-600">
-                                    <div class="flex-1">
-                                        <span class="text-sm font-medium text-gray-700 dark:text-gray-300" data-i18n="add_logo"></span>
-                                        <p class="text-xs text-gray-500 dark:text-gray-400 mt-1" data-i18n="add_logo_hint"></p>
-                                    </div>
+                    <!-- Shapes -->
+                    <details class="panel">
+                        <summary><span>🔷</span><span data-i18n="section_shapes">Hình dạng</span></summary>
+                        <div class="panel-body space-y-4">
+                            <div>
+                                <p class="field-label" data-i18n="body_shape">Kiểu chấm:</p>
+                                <div class="shape-grid" data-shape-group="bodyShape"></div>
+                            </div>
+                            <div>
+                                <p class="field-label" data-i18n="eye_frame_shape">Khung mắt:</p>
+                                <div class="shape-grid" data-shape-group="eyeFrameShape"></div>
+                            </div>
+                            <div>
+                                <p class="field-label" data-i18n="eye_ball_shape">Tâm mắt:</p>
+                                <div class="shape-grid" data-shape-group="eyeBallShape"></div>
+                            </div>
+                        </div>
+                    </details>
+
+                    <!-- Logo / Center -->
+                    <details class="panel">
+                        <summary><span>🖼️</span><span data-i18n="customize_center">Logo / Chữ ở giữa</span></summary>
+                        <div class="panel-body space-y-3">
+                            <div class="flex flex-wrap gap-2">
+                                <label class="mode-chip">
+                                    <input type="radio" name="centerOption" value="none" class="sr-only" checked>
+                                    <span data-i18n="none"></span>
                                 </label>
-                                <p class="text-xs text-gray-600 dark:text-gray-400 font-medium" data-i18n="logo_gallery">Chọn logo mẫu:</p>
+                                <label class="mode-chip">
+                                    <input type="radio" name="centerOption" value="logo" class="sr-only">
+                                    <span data-i18n="add_logo"></span>
+                                </label>
+                                <label class="mode-chip">
+                                    <input type="radio" name="centerOption" value="text" class="sr-only">
+                                    <span data-i18n="add_text"></span>
+                                </label>
+                            </div>
+
+                            <div id="logoControls" class="space-y-3 hidden">
+                                <p class="hint" data-i18n="add_logo_hint"></p>
+                                <p class="field-label" data-i18n="logo_gallery">Chọn logo mẫu:</p>
                                 <div id="logoGallery" class="logo-gallery" aria-label="Logo gallery"></div>
-                                <p class="text-xs text-gray-600 dark:text-gray-400 font-medium" data-i18n="logo_upload_own">Hoặc tải logo của bạn:</p>
-                                <input type="file" id="logoFile" accept="image/*" class="w-full px-4 py-3 border-2 input-bg rounded-xl transition-all" disabled>
-
-                                <div id="logoPreview" class="hidden mt-2 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg"></div>
-                                <div id="logoExtraControls" class="space-y-3 pt-1">
-                                    <div>
-                                        <div class="flex items-center justify-between mb-2">
-                                            <label for="logoSize" class="text-xs text-gray-600 dark:text-gray-400 font-medium" data-i18n="logo_size">Kích thước logo:</label>
-                                            <span id="logoSizeValue" class="text-xs font-semibold text-indigo-600">20%</span>
-                                        </div>
-                                        <input type="range" id="logoSize" min="10" max="25" value="20" class="logo-size-slider" disabled>
-                                    </div>
-                                    <label class="flex items-start gap-3 cursor-pointer">
-                                        <input type="checkbox" id="logoRemoveBg" class="mt-0.5 w-4 h-4 text-indigo-600 rounded" disabled>
-                                        <span>
-                                            <span class="text-sm font-medium text-gray-700 dark:text-gray-300" data-i18n="logo_remove_bg">Xóa nền trắng của logo</span>
-                                            <span class="block text-xs text-gray-500 dark:text-gray-400 mt-1" data-i18n="logo_remove_bg_hint">Hữu ích với logo JPG/PNG nền trắng.</span>
-                                        </span>
-                                    </label>
-                                </div>
-                                <label class="flex items-center p-3 rounded-lg border-2 border-gray-200 dark:border-gray-600 cursor-pointer hover:border-indigo-500 transition-all">
-                                    <input type="radio" name="centerOption" value="text" class="mr-3 w-4 h-4 text-indigo-600">
-                                    <div class="flex-1">
-                                        <span class="text-sm font-medium text-gray-700 dark:text-gray-300" data-i18n="add_text"></span>
-                                    </div>
-                                </label>
-                                <input type="text" id="centerText" data-i18n-placeholder="enter_text" class="w-full px-4 py-3 border-2 input-bg rounded-xl transition-all mb-2" disabled>
+                                <p class="field-label" data-i18n="logo_upload_own">Hoặc tải logo của bạn:</p>
+                                <input type="file" id="logoFile" accept="image/*" class="field">
+                                <div id="logoPreview" class="hidden p-3 bg-gray-50 dark:bg-gray-700 rounded-lg"></div>
                                 <div>
-                                    <label class="text-sm text-gray-600 dark:text-gray-400 font-medium mb-2 block" data-i18n="text_color"></label>
+                                    <div class="flex items-center justify-between mb-2">
+                                        <label for="logoSize" class="field-label mb-0" data-i18n="logo_size">Kích thước logo:</label>
+                                        <span id="logoSizeValue" class="text-xs font-semibold text-indigo-600">20%</span>
+                                    </div>
+                                    <input type="range" id="logoSize" min="10" max="25" value="20" class="logo-size-slider">
+                                </div>
+                                <label class="flex items-start gap-3 cursor-pointer">
+                                    <input type="checkbox" id="logoRemoveBg" class="mt-0.5 w-4 h-4 text-indigo-600 rounded">
+                                    <span>
+                                        <span class="text-sm font-medium" data-i18n="logo_remove_bg">Xóa nền trắng của logo</span>
+                                        <span class="block hint mt-1" data-i18n="logo_remove_bg_hint"></span>
+                                    </span>
+                                </label>
+                            </div>
+
+                            <div id="textControls" class="grid sm:grid-cols-2 gap-4 hidden">
+                                <div>
+                                    <label class="field-label" for="centerText" data-i18n="center_text_label">Chữ:</label>
+                                    <input type="text" id="centerText" maxlength="16" data-i18n-placeholder="enter_text" class="field">
+                                </div>
+                                <div>
+                                    <label class="field-label" data-i18n="text_color"></label>
                                     <div class="color-input-row">
-                                        <input type="color" id="centerTextColor" value="#000000" class="color-swatch" data-hex-input="centerTextColorHex" disabled>
-                                        <input type="text" id="centerTextColorHex" value="#000000" class="color-hex-input input-bg focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200" data-color-picker="centerTextColor" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder" aria-describedby="centerTextColorError" disabled>
+                                        <input type="color" id="centerTextColor" value="#000000" class="color-swatch" data-hex-input="centerTextColorHex">
+                                        <input type="text" id="centerTextColorHex" value="#000000" class="color-hex-input input-bg" data-color-picker="centerTextColor" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder">
                                     </div>
                                     <p id="centerTextColorError" class="color-hex-error hidden" data-i18n="color_hex_invalid"></p>
                                 </div>
+                            </div>
+                        </div>
+                    </details>
 
-                                <label class="flex items-center p-3 rounded-lg border-2 border-gray-200 dark:border-gray-600 cursor-pointer hover:border-indigo-500 transition-all">
-                                    <input type="radio" name="centerOption" value="none" class="mr-3 w-4 h-4 text-indigo-600" checked>
-                                    <div class="flex-1">
-                                        <span class="text-sm font-medium text-gray-700 dark:text-gray-300" data-i18n="none"></span>
-                                    </div>
+                    <!-- Frame -->
+                    <details class="panel">
+                        <summary><span>🏷️</span><span data-i18n="section_frame">Khung &amp; chú thích</span></summary>
+                        <div class="panel-body space-y-4">
+                            <div class="flex flex-wrap gap-2">
+                                <label class="mode-chip">
+                                    <input type="radio" name="frameStyle" value="none" class="sr-only" checked>
+                                    <span data-i18n="frame_none">Không khung</span>
+                                </label>
+                                <label class="mode-chip">
+                                    <input type="radio" name="frameStyle" value="bottom" class="sr-only">
+                                    <span data-i18n="frame_bottom">Khung, chữ dưới</span>
+                                </label>
+                                <label class="mode-chip">
+                                    <input type="radio" name="frameStyle" value="top" class="sr-only">
+                                    <span data-i18n="frame_top">Khung, chữ trên</span>
+                                </label>
+                                <label class="mode-chip">
+                                    <input type="radio" name="frameStyle" value="caption" class="sr-only">
+                                    <span data-i18n="frame_caption">Chỉ chú thích</span>
                                 </label>
                             </div>
-                        </div>
-
-                        <!-- Campaign Tracking -->
-                        <div id="campaignSection" class="hidden card-bg rounded-xl p-4 md:p-6 border border-gray-200">
-                            <label class="flex items-center mb-4 cursor-pointer">
-                                <input type="checkbox" id="enableCampaign" class="mr-3 w-4 h-4 text-indigo-600 rounded">
+                            <div id="frameControls" class="space-y-4 hidden">
                                 <div>
-                                    <span class="text-sm font-semibold text-gray-800 dark:text-gray-100 flex items-center gap-2">
-                                        <span>📊</span>
-                                        <span data-i18n="campaign_title">Google Campaign Tracking</span>
-                                    </span>
-                                    <p class="text-xs text-gray-600 dark:text-gray-400 mt-1" data-i18n="campaign_desc"></p>
+                                    <label class="field-label" for="frameText" data-i18n="frame_text">Nội dung chú thích:</label>
+                                    <input type="text" id="frameText" maxlength="32" class="field">
                                 </div>
-                            </label>
-                            <div id="campaignFields" class="space-y-3 hidden">
-                                <input type="text" id="utmSource" placeholder="📌 Campaign Source (utm_source)" class="w-full px-4 py-3 border-2 input-bg rounded-xl">
-                                <input type="text" id="utmMedium" placeholder="🔗 Campaign Medium (utm_medium)" class="w-full px-4 py-3 border-2 input-bg rounded-xl">
-                                <input type="text" id="utmCampaign" placeholder="🎯 Campaign Name (utm_campaign)" class="w-full px-4 py-3 border-2 input-bg rounded-xl">
+                                <div class="grid sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="field-label" data-i18n="frame_color">Màu khung:</label>
+                                        <div class="color-input-row">
+                                            <input type="color" id="frameColor" value="#000000" class="color-swatch" data-hex-input="frameColorHex" aria-label="Frame color">
+                                            <input type="text" id="frameColorHex" value="#000000" class="color-hex-input input-bg" data-color-picker="frameColor" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder">
+                                        </div>
+                                        <p id="frameColorError" class="color-hex-error hidden" data-i18n="color_hex_invalid"></p>
+                                    </div>
+                                    <div id="frameTextColorWrap">
+                                        <label class="field-label" data-i18n="frame_text_color">Màu chữ trên khung:</label>
+                                        <div class="color-input-row">
+                                            <input type="color" id="frameTextColor" value="#ffffff" class="color-swatch" data-hex-input="frameTextColorHex" aria-label="Frame text color">
+                                            <input type="text" id="frameTextColorHex" value="#ffffff" class="color-hex-input input-bg" data-color-picker="frameTextColor" spellcheck="false" autocomplete="off" maxlength="24" data-i18n-placeholder="color_hex_placeholder">
+                                        </div>
+                                        <p id="frameTextColorError" class="color-hex-error hidden" data-i18n="color_hex_invalid"></p>
+                                    </div>
+                                </div>
                             </div>
                         </div>
+                    </details>
+                </section>
+            </main>
+
+            <!-- Preview -->
+            <aside class="preview-col">
+                <div class="card-bg rounded-2xl shadow-xl border p-4 md:p-5 preview-sticky">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-lg font-bold text-gray-800 dark:text-gray-100" data-i18n="qr_preview">Xem trước</h2>
+                        <span id="qrMeta" class="text-xs text-gray-500 dark:text-gray-400"></span>
+                    </div>
+                    <div id="qrcode" class="qr-stage">
+                        <p class="qr-placeholder text-gray-400 text-sm text-center px-6" data-i18n="qr_preview_here"></p>
+                    </div>
+                    <div id="contrastWarning" class="notice notice-warn hidden mt-3" role="status"></div>
+
+                    <div id="downloadSection" class="hidden mt-4">
+                        <p class="field-label" data-i18n="export_resolution">Độ phân giải PNG:</p>
+                        <div class="flex flex-wrap gap-2 mb-4">
+                            <label class="mode-chip"><input type="radio" name="exportSize" value="512" class="sr-only"><span>512</span></label>
+                            <label class="mode-chip"><input type="radio" name="exportSize" value="1024" class="sr-only" checked><span>1024</span></label>
+                            <label class="mode-chip"><input type="radio" name="exportSize" value="2048" class="sr-only"><span>2048</span></label>
+                            <label class="mode-chip"><input type="radio" name="exportSize" value="4096" class="sr-only"><span>4096</span></label>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" onclick="downloadQR('png')" class="btn-export btn-png">PNG</button>
+                            <button type="button" onclick="downloadQR('svg')" class="btn-export btn-svg">SVG</button>
+                            <button type="button" onclick="downloadQR('pdf')" class="btn-export btn-pdf">PDF</button>
+                        </div>
+                        <p class="hint mt-3" data-i18n="export_hint"></p>
                     </div>
                 </div>
-            </div>
-            
-            <!-- Live Preview Section -->
-            <div class="mt-8 pt-8 border-t border-gray-200 dark:border-gray-700">
-                <h2 class="text-xl md:text-2xl font-bold text-gray-800 dark:text-gray-100 mb-4 md:mb-6" data-i18n="qr_preview">Live Preview</h2>
-                
-                <!-- QR Preview -->
-                <div class="card-bg rounded-xl p-4 md:p-6 border border-gray-200 mb-6">
-                    <!-- ALWAYS WHITE BACKGROUND for QR scanability -->
-                    <div id="qrcode" class="flex justify-center p-6 bg-white rounded-xl border-2 border-gray-300 dark:border-gray-500 min-h-[340px] items-center">
-                        <p class="text-gray-400" data-i18n="qr_preview_here"></p>
-                    </div>
-                </div>
-                
-                <!-- Export Buttons (shown after QR generated) -->
-                <div id="downloadSection" class="hidden card-bg rounded-xl p-4 md:p-6 border border-gray-200">
-                    <p class="text-sm font-semibold text-gray-700 dark:text-gray-300 text-center mb-4" data-i18n="export_format"></p>
-                    <div class="grid grid-cols-3 gap-4">
-                        <button onclick="downloadQR('png')" class="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-bold py-4 px-4 rounded-xl transition-all transform hover:scale-105 shadow-lg flex flex-col items-center gap-2">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                            <span>PNG</span>
-                        </button>
-                        <button onclick="downloadQR('svg')" class="bg-gradient-to-r from-blue-500 to-cyan-600 hover:from-blue-600 hover:to-cyan-700 text-white font-bold py-4 px-4 rounded-xl transition-all transform hover:scale-105 shadow-lg flex flex-col items-center gap-2">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01"></path></svg>
-                            <span>SVG</span>
-                        </button>
-                        <button onclick="downloadQR('pdf')" class="bg-gradient-to-r from-red-500 to-pink-600 hover:from-red-600 hover:to-pink-700 text-white font-bold py-4 px-4 rounded-xl transition-all transform hover:scale-105 shadow-lg flex flex-col items-center gap-2">
-                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
-                            <span>PDF</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
+            </aside>
         </div>
     </div>
 
-    <!-- Load JS Modules -->
     <script type="module" src="./js/app.js"></script>
 </body>
 </html>
